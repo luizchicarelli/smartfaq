@@ -449,7 +449,7 @@ uma instalação nova pode trazer versões mais recentes.
 ## Decisões técnicas
 
 - **Gemini com modelos reserva:** `GEMINI_MODEL` (padrão `gemini-3.8-flash`) e
-  `GEMINI_MODELS_RESERVA` (padrão `gemini-3.5-flash,gemini-flash-lite-latest`). Em
+  `GEMINI_MODELS_RESERVA` (padrão `gemini-3.5-flash,gemini-3.5-flash-lite`). Em
   sobrecarga (503/504), cota (429) ou falha de rede, passa na hora para o próximo. O
   adaptador em `rag.py` é plugável: trocar de provedor é escrever outra função
   `chamar_llm(prompt) -> str` (há um exemplo em `criar_chamar_llm_openai`).
