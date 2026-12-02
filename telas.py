@@ -424,7 +424,7 @@ def perguntar():
                     'bairro.</p>')
             for nome, cnes in (("UBS Alto Cafezal", 2070839), ("USF Jóquei Clube", None)):
                 alvo = cnes or next((u["codigo_cnes"] for u in carregar_unidades() or []
-                                     if diretorio.normalizar(u["nome"]).endswith("joquey clube")), None)
+                                     if diretorio.normalizar(u["nome"]).endswith("joquei clube")), None)
                 if alvo and st.button(f"{nome} ↗", key=f"lat-{alvo}", type="tertiary"):
                     ir("unidades", {"unidade": alvo, "origem": "perguntar"})
             if st.button("Buscar unidade →", key="lat-buscar", type="primary", use_container_width=True):
