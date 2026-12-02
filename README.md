@@ -443,8 +443,10 @@ regras mandam:
 | google-genai | 2.34.0 |
 | pytest | 9.2.0 |
 
-O `requirements.txt` fixa só o Streamlit; nos outros pacotes define a versão mínima, então
-uma instalação nova pode trazer versões mais recentes.
+O `requirements.txt` fixa o Streamlit e o google-genai; nos outros pacotes define a versão
+mínima, então uma instalação nova pode trazer versões mais recentes. O google-genai ficou
+fixo em 02/12/2026: o Streamlit Cloud instalava a 3.x, que usa a API v1, e nela o apelido
+`gemini-flash-lite-latest` (antigo modelo reserva) dava 404 e derrubava a consulta livre.
 
 ## Decisões técnicas
 
