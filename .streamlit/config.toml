@@ -1,6 +1,18 @@
-# Verde-saúde no lugar do vermelho padrão (vermelho parece erro num app de saúde).
-# No Streamlit 1.50, definir uma cor fixa o tema claro: o app não segue o modo
-# escuro do navegador. [theme.light]/[theme.dark] ainda não funcionam nesta versão.
+# Identidade da V2 (protótipo do grupo): verde-escuro, fundo marfim, títulos com serifa.
+# No Streamlit 1.50, definir as cores fixa o tema claro: o app não segue o modo escuro do navegador.
 [theme]
 base = "light"
-primaryColor = "#0F7B5F"
+primaryColor = "#12574b"
+backgroundColor = "#faf9f3"
+secondaryBackgroundColor = "#ecf1e6"
+textColor = "#142f2c"
+linkColor = "#12574b"
+borderColor = "#d3ddd2"
+redColor = "#86241c"
+font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap, sans-serif"
+headingFont = "Source Serif 4:https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,500;8..60,600&display=swap, serif"
+baseRadius = "8px"
+
+[client]
+# Sem o menu de desenvolvedor ("Deploy", "Rerun") na página pública
+toolbarMode = "minimal"
