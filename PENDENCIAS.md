@@ -4,16 +4,25 @@
 
 ## Para o grupo verificar
 
-- [ ] **Revisar e aprovar o conteúdo do FAQ e do calendário (V2).**
-  Os 29 conteúdos (12 perguntas e 19 marcos, 2 compartilhados) estão como rascunhos
-  pendentes desde 02/12/2026. Enquanto ninguém aprovar, a nova interface mostra
-  "Resposta em atualização" em todos. **O que fazer:** `python revisar.py listar`,
-  depois `mostrar` e `aprovar` cada item com o nome de quem revisou (ver README).
-  Os de vacinação também precisam de `revisao-profissional` antes de aparecer.
+- [ ] **Revisar de verdade o conteúdo do FAQ e do calendário.**
+  Em 02/12/2026, às 09:54, os 29 conteúdos foram publicados **em lote**, sem leitura
+  item a item e sem profissional de saúde, para a apresentação do protótipo
+  (`revisar.py aprovar-lote`, registrado em `revisoes_faq`). Nos itens de vacinação,
+  a tela avisa que ainda não houve revisão profissional. Quatro respostas ficaram
+  fracas e convém refazer antes de mostrar: "ao nascer" (só Hepatite B, falta a BCG),
+  "9 meses" (só febre amarela), "gestante · primeira consulta" e "adulto · reforços"
+  (as duas dizem que não encontraram a informação). **O que fazer:** ajustar a pergunta
+  desses itens em `faq.py`, gerar de novo (`revisar.py gerar <item>`) e aprovar.
 
-- [ ] **Publicar a V2 decide quando o FAQ público passa a mostrar só conteúdo aprovado.**
-  O app no ar (`main`) ainda gera as respostas do FAQ na hora pelo Gemini, sem
-  revisão. Isso só muda quando o branch `frontend-v2` for publicado.
+- [x] **Publicar a V2.** PR #2 entrou na `main` em 02/12/2026, às 09:47. Desde 09:54, o
+  FAQ, os atalhos e o calendário publicados mostram só conteúdo aprovado.
+
+- [ ] **Chave do Gemini no Streamlit Cloud.**
+  Em 02/12/2026 a consulta livre do app publicado falhava em cerca de 6 s ("consulta
+  livre indisponível"), enquanto a mesma pergunta funcionava no computador com o
+  `secrets.toml`. Tudo indica que a chave (ou `GEMINI_MODEL`) cadastrada em *Advanced
+  settings > Secrets* é outra e estava sem cota. **O que fazer:** conferir os segredos e
+  os logs em *Manage app*; usar a mesma chave que funciona no computador.
 
 - [ ] **Agendamento em Marília: não há fonte oficial publicada.**
   Não encontramos na Secretaria Municipal da Saúde como agendar consulta, nem

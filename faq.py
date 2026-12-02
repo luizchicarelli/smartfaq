@@ -336,6 +336,43 @@ def registrar_revisao_profissional(conexao, item, versao, profissional, nota=Non
         return "publicada"
 
 
+def aprovar_em_lote(conexao, revisor, motivo, dispensar_profissional=False, itens=None) -> dict:
+    """
+    Publica de uma vez os rascunhos em dia, SEM leitura item a item. Fica no histórico como
+    aprovação em lote, com o motivo. Com dispensar_profissional, os itens de vacinação vão ao
+    público sem revisão profissional (registrado na nota) e a tela avisa isso a quem lê.
+    Rascunho com fonte desatualizada não é publicado: o job gera outro.
+    """
+    if not (revisor or "").strip() or not (motivo or "").strip():
+        return {"sem_revisor_ou_motivo": 1}
+    contagem = {}
+    for item in (itens or ITENS):
+        with conexao.transaction():
+            rascunho = _rascunho(conexao, item, travar=True)
+            if not rascunho:
+                estado = "sem_rascunho"
+            elif not vigente(rascunho["fontes_versao"], _versoes_das_fontes(conexao)):
+                estado = "fontes_mudaram"
+            else:
+                versao = versao_do_rascunho(rascunho)
+                vacinacao = item in EXIGE_REVISAO_PROFISSIONAL
+                nota = f"Aprovação em lote, sem leitura item a item. Motivo: {motivo.strip()}"
+                if vacinacao and dispensar_profissional:
+                    nota += " Revisão profissional dispensada."
+                _historico(conexao, item, versao, "aprovada", rascunho, revisor.strip(), nota=nota)
+                if vacinacao and not dispensar_profissional:
+                    conexao.execute(
+                        "update rascunhos_faq set aprovado_versao = %s, aprovado_por = %s, aprovado_em = now(), "
+                        "exige_revisao_profissional = true where item = %s", (versao, revisor.strip(), item))
+                    estado = "aguardando_profissional"
+                else:
+                    _publicar(conexao, rascunho, versao, revisor.strip(),
+                              conexao.execute("select now()").fetchone()[0], False)
+                    estado = "publicada"
+        contagem[estado] = contagem.get(estado, 0) + 1
+    return contagem
+
+
 def devolver(conexao, item, revisor, motivo) -> str:
     """Recusa o rascunho (fica no histórico) e o apaga; o job gera outro na próxima execução."""
     if not (revisor or "").strip() or not (motivo or "").strip():
