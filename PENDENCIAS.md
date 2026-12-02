@@ -17,12 +17,13 @@
 - [x] **Publicar a V2.** PR #2 entrou na `main` em 02/12/2026, às 09:47. Desde 09:54, o
   FAQ, os atalhos e o calendário publicados mostram só conteúdo aprovado.
 
-- [ ] **Chave do Gemini no Streamlit Cloud.**
-  Em 02/12/2026 a consulta livre do app publicado falhava em cerca de 6 s ("consulta
-  livre indisponível"), enquanto a mesma pergunta funcionava no computador com o
-  `secrets.toml`. Tudo indica que a chave (ou `GEMINI_MODEL`) cadastrada em *Advanced
-  settings > Secrets* é outra e estava sem cota. **O que fazer:** conferir os segredos e
-  os logs em *Manage app*; usar a mesma chave que funciona no computador.
+- [ ] **Consulta livre no Streamlit Cloud: confirmar depois do merge.**
+  Em 02/12/2026 a consulta livre do app publicado falhava em cerca de 6 s, com a mesma
+  chave que funcionava no computador. Causa: o Cloud instalava o `google-genai` 3.x,
+  que usa a API v1, onde o apelido `gemini-flash-lite-latest` dá 404. Era o único
+  modelo com cota naquele dia (os outros dois estavam em 20/20). Corrigido no branch
+  `corrige-modelo-gemini`: reserva `gemini-3.5-flash-lite` e `google-genai==2.34.0`.
+  **O que fazer:** depois do merge, fazer uma pergunta livre no app publicado.
 
 - [ ] **Agendamento em Marília: não há fonte oficial publicada.**
   Não encontramos na Secretaria Municipal da Saúde como agendar consulta, nem
