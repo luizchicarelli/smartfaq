@@ -383,6 +383,20 @@ def buscar(pergunta: str, k: int = 3, codigo_ibge: str = CODIGO_IBGE_PADRAO):
                         _resultado(fonte_horario, f"{u['nome']}: horário de atendimento {u['horario']}.", 0)
                         for u in citadas if u["horario"]
                     ]
+                #Portal da Prefeitura com outro horário: avisar que é preciso confirmar com a unidade
+                fonte_portal = f"prefeitura_portal_unidades_{codigo_ibge}"
+                if fonte_portal in fonte_por_nome:
+                    resultados += [
+                        _resultado(fonte_portal, f"{u['nome']}: horário a confirmar com a unidade; as publicações "
+                                                 f"divergem: {u['horario_divergente']}.", 0)
+                        for u in citadas if u.get("horario_divergente")
+                    ]
+                fonte_whatsapp = f"prefeitura_whatsapp_{codigo_ibge}"
+                if fonte_whatsapp in fonte_por_nome:
+                    resultados += [
+                        _resultado(fonte_whatsapp, f"{u['nome']}: WhatsApp divulgado pela Prefeitura {u['whatsapp']}.", 0)
+                        for u in citadas if u.get("whatsapp")
+                    ]
                 return resultados
 
             #Caso a pergunta tenha uma idade específica

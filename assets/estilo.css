@@ -1,0 +1,88 @@
+/* SmartFAQ V2 — identidade do protótipo do grupo: verde-escuro, marfim, títulos com serifa.
+   Os blocos com fundo são containers do Streamlit com key: viram a classe .st-key-<key>. */
+:root {
+  --sf-tinta: #142f2c; --sf-verde: #12574b; --sf-floresta: #113f38; --sf-lima: #e3ef9a;
+  --sf-palido: #ecf1e6; --sf-linha: #d3ddd2; --sf-suave: #4d645d; --sf-areia: #fff9ed; --sf-ferrugem: #8a3f1d;
+  --sf-alerta: #86241c;
+}
+.block-container { max-width: 1160px; padding-top: 4.6rem; padding-bottom: 2rem; }
+
+/* Link de pular: invisível até receber o foco do teclado */
+.sf-pular { position: absolute; left: -9999px; top: 0; }
+.sf-pular:focus { left: 12px; top: 6px; z-index: 1000; background: #fff; padding: 10px 16px; border-radius: 6px; }
+a:focus-visible, button:focus-visible, input:focus-visible, summary:focus-visible, [role="radio"]:focus-visible {
+  outline: 3px solid #9b4f13 !important; outline-offset: 3px;
+}
+
+.sf-eyebrow { text-transform: uppercase; letter-spacing: .115em; font-size: 11px; font-weight: 750;
+  color: var(--sf-verde); margin: 0 0 8px; }
+.sf-titulo { font-family: "Source Serif 4", Georgia, serif; font-weight: 500; font-size: clamp(2.4rem, 5.2vw, 4.4rem);
+  line-height: 1.04; letter-spacing: -.045em; color: var(--sf-tinta); margin: 0 0 12px; text-wrap: balance; }
+.sf-titulo em { color: var(--sf-verde); }
+.sf-lead { color: var(--sf-suave); font-size: 1.06rem; line-height: 1.55; max-width: 54ch; margin: 0 0 8px; }
+.sf-h2 { font-family: "Source Serif 4", Georgia, serif; font-weight: 500; font-size: clamp(1.7rem, 3vw, 2.4rem);
+  letter-spacing: -.035em; line-height: 1.1; color: var(--sf-tinta); margin: 0 0 6px; text-wrap: balance; }
+.sf-h3 { font-size: 1.08rem; font-weight: 700; margin: 4px 0 6px; color: var(--sf-tinta); }
+.sf-muted { color: var(--sf-suave); margin: 0 0 4px; line-height: 1.5; }
+.sf-selo { display: inline-block; font-size: 11px; font-weight: 750; letter-spacing: .08em; color: var(--sf-verde);
+  background: var(--sf-palido); border-radius: 4px; padding: 1px 7px; }
+
+/* Consulta */
+.st-key-sf-busca { background: #fff; border: 1.5px solid #80988c; border-radius: 10px; padding: 10px 12px 12px; }
+.st-key-sf-busca:focus-within { border-color: var(--sf-verde); box-shadow: 0 0 0 2px #8bb8a9; }
+.st-key-sf-busca label p { font-weight: 700; font-size: 15px; color: var(--sf-tinta); }
+.st-key-sf-atalhos button p { text-decoration: underline; text-underline-offset: 4px; font-weight: 650; }
+
+.st-key-sf-lateral { background: var(--sf-floresta); border-radius: 16px; padding: 26px 26px 22px; margin-top: 30px; }
+.st-key-sf-lateral .sf-eyebrow { color: var(--sf-lima); }
+.sf-h2-claro { font-family: "Source Serif 4", Georgia, serif; font-weight: 500; font-size: 2.1rem; letter-spacing: -.035em;
+  line-height: 1.1; color: #fff; margin: 0 0 10px; }
+.sf-claro { color: #e1ede7; margin: 0 0 6px; }
+.st-key-sf-lateral button[kind="tertiary"] p { color: #fff; text-decoration: underline; text-underline-offset: 4px; }
+.st-key-sf-lateral button[kind="primary"] { background: var(--sf-lima); border-color: var(--sf-lima); }
+.st-key-sf-lateral button[kind="primary"] p { color: var(--sf-floresta); font-weight: 700; }
+
+/* Resultado e avisos: a cor vem junto com um título em texto */
+[class*="st-key-sf-res-"] { background: #fff; border: 1px solid var(--sf-linha); border-left: 4px solid var(--sf-verde);
+  border-radius: 8px; padding: 16px 20px; margin-top: 10px; }
+.st-key-sf-res-aviso { border-left-color: #a0601f; background: var(--sf-areia); }
+.st-key-sf-res-erro { border-left-color: var(--sf-alerta); background: #fdf1ee; }
+[class*="st-key-aviso-aviso-"] { background: var(--sf-areia); border-left: 4px solid #a0601f; border-radius: 6px; padding: 10px 14px; }
+[class*="st-key-aviso-erro-"] { background: #fdf1ee; border-left: 4px solid var(--sf-alerta); border-radius: 6px; padding: 10px 14px; }
+[class*="st-key-sf-res-"] [class*="st-key-aviso-"] { border: 0; padding: 0; background: transparent; }
+
+/* Faixa do calendário e FAQ */
+.st-key-sf-faixa-cal { border-block: 1px solid var(--sf-linha); background: #fffdf6; padding: 18px 22px; margin: 26px 0 8px;
+  justify-content: space-between; }
+[data-testid="stExpander"] details { border: 0; border-bottom: 1px solid var(--sf-linha); border-radius: 0; background: transparent; }
+[data-testid="stExpander"] summary p { font-weight: 650; font-size: 1rem; }
+
+/* Calendário */
+.st-key-sf-marco { background: #fff; border: 1px solid var(--sf-linha); border-top: 4px solid var(--sf-verde);
+  border-radius: 12px; padding: 22px 26px; }
+
+/* Unidades e ficha */
+[class*="st-key-cartao-"] { background: #fff; }
+.st-key-sf-resumo-mapa, .st-key-sf-compartilhar { background: var(--sf-palido); border-radius: 12px; padding: 18px 20px; }
+.st-key-sf-visita { background: #fff; border: 1px solid var(--sf-linha); border-top: 4px solid var(--sf-verde);
+  border-radius: 12px; padding: 20px 24px; }
+.st-key-hora-unidade { background: #f2f5ee; border-top: 2px solid #91aa95; padding: 12px 14px; }
+.st-key-hora-sala { background: #fbf4e3; border-top: 2px solid #b5935a; padding: 12px 14px; }
+
+/* Fontes */
+[class*="st-key-fonte-"] { border-top: 2px solid #829e89; padding-top: 12px; }
+
+footer.sf-rodape { background: #133a34; color: #f2f5ed; padding: 22px 26px; border-radius: 12px; margin-top: 40px;
+  display: flex; gap: 20px; justify-content: space-between; flex-wrap: wrap; }
+footer.sf-rodape b { color: #fff; }
+footer.sf-rodape p { color: #dce8de; font-size: 13px; margin: 4px 0 0; max-width: 60ch; }
+
+@media (max-width: 640px) {
+  .block-container { padding: 3.9rem .9rem 2rem; }
+  .sf-titulo { font-size: 2.35rem; margin-bottom: 8px; }
+  .sf-lead { font-size: .98rem; margin-bottom: 4px; }
+  .st-key-sf-lateral { margin-top: 8px; padding: 20px; }
+  .sf-h2-claro { font-size: 1.7rem; }
+  .st-key-sf-faixa-cal { padding: 14px 16px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

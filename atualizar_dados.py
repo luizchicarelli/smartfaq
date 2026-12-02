@@ -23,6 +23,7 @@ import time
 import urllib.request
 
 import banco_dados
+import faq
 import pipeline_dados
 
 # Para adicionar uma cidade: incluir o código IBGE de 6 dígitos aqui.
@@ -41,6 +42,15 @@ PAGINAS_HORARIOS = {
     ],
 }
 MINIMO_HORARIOS = 20  # menos que isso: a página mudou de layout
+
+# O portal da Prefeitura também publica horários. A Secretaria segue como fonte oficial;
+# o portal só serve para avisar quando as duas publicações divergem (ex.: Nova Marília).
+PAGINAS_PORTAL = {
+    "352900": "https://www.marilia.sp.gov.br/portal/secretarias-paginas/16/unidades-de-saude---marilia-e-regiao/",
+}
+# Lista de WhatsApp das unidades, publicada pela Prefeitura
+PAGINAS_WHATSAPP = {"352900": "https://www.marilia.sp.gov.br/whatsapp-unidades-de-saude/"}
+MINIMO_WHATSAPP = 20
 
 # Páginas do Ministério sobre o que é preciso para se vacinar
 PAGINAS_NACIONAIS = {
@@ -120,6 +130,9 @@ def unidades_do_cnes(codigo_ibge: str) -> list:
             "email": r["endereco_email_estabelecimento"] if email_valido(r["endereco_email_estabelecimento"]) else "",
             "turno": r["descricao_turno_atendimento"] or "",
             "data_atualizacao": r["data_atualizacao"],
+            # Posição informada ao CNES: aproximada, a tela avisa
+            "latitude": r.get("latitude_estabelecimento_decimo_grau"),
+            "longitude": r.get("longitude_estabelecimento_decimo_grau"),
         })
     return sorted(unidades, key=lambda u: u["codigo_cnes"])
 
@@ -145,16 +158,51 @@ def horarios_da_pagina(texto: str) -> list:
     return unidades
 
 
+def _decodificar(corpo: bytes) -> str:
+    # O portal da Prefeitura não é UTF-8: com "replace", "MARÍLIA" virava "MAR?LIA" e o nome não casava
+    try:
+        return corpo.decode("utf-8")
+    except UnicodeDecodeError:
+        return corpo.decode("latin-1")
+
+
+def faixa_horario(texto: str) -> str:
+    """'das 07h às 17h' e 'das 07 às 17h' viram '7h-17h': só para comparar publicações."""
+    m = re.search(r"(\d{1,2})(?:[:h](\d{2}))?\s*h?\s*(?:às|as|a)\s*(\d{1,2})(?:[:h](\d{2}))?", texto or "")
+    if not m:
+        return (texto or "").strip().lower()
+    hora = lambda h, mi: f"{int(h)}h{mi if mi and mi != '00' else ''}"  # noqa: E731
+    return f"{hora(m[1], m[2])}-{hora(m[3], m[4])}"
+
+
+def whatsapp_da_pagina(texto: str) -> list:
+    """Cada linha "NOME – (14) 3417-7116" da lista da Prefeitura: nome, telefones e o número."""
+    itens, fim_anterior = [], 0
+    for m in re.finditer(r"\s[–—-]\s\((\d{2})\)\s*(\d{4,5})-?(\d{4})\b", texto):
+        nome = []
+        for palavra in reversed(texto[fim_anterior:m.start()].split()):
+            # Nome em maiúsculas; "l e ll" é como a página escreve "I e II"
+            if palavra in ("l", "ll", "e") or (palavra == palavra.upper() and re.search(r"[A-ZÀ-Ÿ0-9]", palavra)):
+                nome.insert(0, {"l": "I", "ll": "II"}.get(palavra, palavra))
+            else:
+                break
+        fim_anterior = m.end()
+        if nome:
+            numero = f"({m[1]}) {m[2]}-{m[3]}"
+            itens.append({"nome": " ".join(nome), "telefones": {(m[2] + m[3])[-8:]}, "whatsapp": numero})
+    return itens
+
+
 def _nomes_possiveis(nome: str) -> list:
     # A Secretaria junta "USF JK I e II" em uma linha só; o CNES tem "USF JK" e "USF JK II"
     base = pipeline_dados._normalizar(nome)
-    base = re.sub(r"^(?:ubs|usf)\s+", "", base).strip()
+    base = re.sub(r"^(?:ubs|usf|uas)\s+", "", base).strip()
     junto = re.fullmatch(r"(.+?) i e ii", base)
     return [junto.group(1), f"{junto.group(1)} ii"] if junto else [base]
 
 
-def casar_horarios(unidades: list, pagina: list) -> dict:
-    """{codigo_cnes: horario}. Casa pelo telefone, que é exato; o que sobrar, por nome parecido."""
+def casar_horarios(unidades: list, pagina: list, campo: str = "horario") -> dict:
+    """{codigo_cnes: item[campo]}. Casa pelo telefone, que é exato; o que sobrar, por nome parecido."""
     por_telefone = {re.sub(r"\D", "", u["telefone"])[-8:]: u for u in unidades if u["telefone"]}
     por_nome = {pipeline_dados._nome_base_unidade(u["nome"]): u for u in unidades}
     casados = {}
@@ -165,7 +213,7 @@ def casar_horarios(unidades: list, pagina: list) -> dict:
             if parecido:
                 achou.append(por_nome[parecido[0]])
         for unidade in achou:
-            casados[unidade["codigo_cnes"]] = item["horario"]
+            casados[unidade["codigo_cnes"]] = item[campo]
     return casados
 
 
@@ -310,12 +358,21 @@ def atualizar_unidades(conexao, codigo_ibge: str, municipio: str) -> str:
         "orgao": "Ministério da Saúde",
         "codigo_ibge": codigo_ibge,
     }
-    hash_conteudo = _sha256(json.dumps(unidades, sort_keys=True, ensure_ascii=False).encode("utf-8"))
-    return sincronizar_fonte(
+    # A posição fica fora do hash: ela não entra no texto do RAG, e mudar só a posição
+    # não pode invalidar as respostas do FAQ que usaram o CNES
+    sem_posicao = [{k: v for k, v in u.items() if k not in ("latitude", "longitude")} for u in unidades]
+    hash_conteudo = _sha256(json.dumps(sem_posicao, sort_keys=True, ensure_ascii=False).encode("utf-8"))
+    situacao = sincronizar_fonte(
         conexao, fonte, hash_conteudo,
         lambda: [pipeline_dados.texto_da_unidade(u, municipio) for u in unidades],
         lambda c: gravar_unidades(c, codigo_ibge, unidades),
     )
+    with conexao.transaction(), conexao.cursor() as cursor:
+        cursor.executemany(
+            "update unidades set latitude = %(latitude)s, longitude = %(longitude)s where codigo_cnes = %(codigo_cnes)s",
+            unidades,
+        )
+    return situacao
 
 
 def atualizar_pagina_nacional(conexao, nome: str, titulo: str, url: str) -> str:
@@ -370,6 +427,85 @@ def atualizar_horarios(conexao, codigo_ibge: str, municipio: str) -> str:
     )
 
 
+def _unidades_do_banco(conexao, codigo_ibge: str) -> list:
+    colunas = ("codigo_cnes", "nome", "telefone", "horario")
+    return [dict(zip(colunas, l)) for l in conexao.execute(
+        "select codigo_cnes, nome, telefone, horario from unidades where codigo_ibge = %s", (codigo_ibge,)
+    ).fetchall()]
+
+
+def divergencias_de_horario(unidades: list, casados_portal: dict) -> dict:
+    """{codigo_cnes: texto} quando o portal publica outro horário que a Secretaria."""
+    divergentes = {}
+    for u in unidades:
+        portal = casados_portal.get(u["codigo_cnes"])
+        if portal and u["horario"] and faixa_horario(portal) != faixa_horario(u["horario"]):
+            divergentes[u["codigo_cnes"]] = (f"{u['horario']} no site da Secretaria Municipal da Saúde; "
+                                             f"{portal} no portal da Prefeitura")
+    return divergentes
+
+
+def atualizar_portal(conexao, codigo_ibge: str, municipio: str) -> str:
+    url = PAGINAS_PORTAL[codigo_ibge]
+    pagina = horarios_da_pagina(_texto_html(_decodificar(baixar(url))))
+    if len(pagina) < MINIMO_HORARIOS:
+        raise ValueError(f"Só {len(pagina)} horários no portal da Prefeitura: layout mudou")
+    unidades = _unidades_do_banco(conexao, codigo_ibge)
+    divergentes = divergencias_de_horario(unidades, casar_horarios(unidades, pagina))
+    nomes = {u["codigo_cnes"]: u["nome"] for u in unidades}
+    fonte = {
+        "nome": f"prefeitura_portal_unidades_{codigo_ibge}",
+        "titulo": f"Prefeitura de {municipio}: unidades de saúde (portal)",
+        "url": url,
+        "orgao": f"Prefeitura de {municipio}",
+        "codigo_ibge": codigo_ibge,
+    }
+
+    def gravar(c):
+        c.execute("update unidades set horario_divergente = '' where codigo_ibge = %s", (codigo_ibge,))
+        with c.cursor() as cursor:
+            cursor.executemany("update unidades set horario_divergente = %s where codigo_cnes = %s",
+                               [(t, cnes) for cnes, t in divergentes.items()])
+
+    textos = [f"{nomes[c]}: horário a confirmar com a unidade. As publicações divergem: {t}. Município: {municipio}."
+              for c, t in divergentes.items()] or [
+        f"As publicações de horário da Secretaria e do portal da Prefeitura de {municipio} conferem."]
+    print(f"[ingestao] portal: {len(divergentes)} horário(s) divergente(s)")
+    hash_conteudo = _sha256(json.dumps(sorted(divergentes.items()), ensure_ascii=False).encode("utf-8"))
+    return sincronizar_fonte(conexao, fonte, hash_conteudo, lambda: textos, gravar)
+
+
+def atualizar_whatsapp(conexao, codigo_ibge: str, municipio: str) -> str:
+    url = PAGINAS_WHATSAPP[codigo_ibge]
+    pagina = whatsapp_da_pagina(_texto_html(_decodificar(baixar(url))))
+    if len(pagina) < MINIMO_WHATSAPP:
+        raise ValueError(f"Só {len(pagina)} números na lista de WhatsApp: layout mudou")
+    unidades = _unidades_do_banco(conexao, codigo_ibge)
+    casados = casar_horarios(unidades, pagina, campo="whatsapp")
+    nomes = {u["codigo_cnes"]: u["nome"] for u in unidades}
+    fonte = {
+        "nome": f"prefeitura_whatsapp_{codigo_ibge}",
+        "titulo": f"Prefeitura de {municipio}: WhatsApp das unidades de saúde",
+        "url": url,
+        "orgao": f"Prefeitura de {municipio}",
+        "codigo_ibge": codigo_ibge,
+    }
+
+    def gravar(c):
+        c.execute("update unidades set whatsapp = '' where codigo_ibge = %s", (codigo_ibge,))
+        with c.cursor() as cursor:
+            cursor.executemany("update unidades set whatsapp = %s where codigo_cnes = %s",
+                               [(w, cnes) for cnes, w in casados.items()])
+
+    print(f"[ingestao] whatsapp: {len(casados)} de {len(unidades)} unidades")
+    hash_conteudo = _sha256(json.dumps(sorted(casados.items()), ensure_ascii=False).encode("utf-8"))
+    return sincronizar_fonte(
+        conexao, fonte, hash_conteudo,
+        lambda: [f"{nomes[c]}: WhatsApp divulgado pela Prefeitura {w}. Município: {municipio}." for c, w in casados.items()],
+        gravar,
+    )
+
+
 def main() -> int:
     tarefas = [("instrucao_normativa_vacinacao", atualizar_vacinacao)]
     for nome, (titulo, url) in PAGINAS_NACIONAIS.items():
@@ -383,6 +519,16 @@ def main() -> int:
             tarefas.append((
                 f"prefeitura_horarios_{codigo_ibge}",
                 lambda c, i=codigo_ibge, m=municipio: atualizar_horarios(c, i, m),
+            ))
+        if codigo_ibge in PAGINAS_PORTAL:  # depois dos horários: compara com eles
+            tarefas.append((
+                f"prefeitura_portal_unidades_{codigo_ibge}",
+                lambda c, i=codigo_ibge, m=municipio: atualizar_portal(c, i, m),
+            ))
+        if codigo_ibge in PAGINAS_WHATSAPP:
+            tarefas.append((
+                f"prefeitura_whatsapp_{codigo_ibge}",
+                lambda c, i=codigo_ibge, m=municipio: atualizar_whatsapp(c, i, m),
             ))
 
     falhas = 0
@@ -399,6 +545,11 @@ def main() -> int:
                     continue
                 falhas += 1
                 print(f"[ingestao] {nome}: ERRO {detalhe}")
+    try:
+        # Depois das fontes: rascunho do que não tem resposta vigente, para a revisão do grupo
+        print(f"[faq] {faq.main()}")
+    except Exception as erro:  # sem rascunho o item segue "em atualização"; não derruba o job
+        print(f"::warning::[faq] {type(erro).__name__}: {erro}")
     return 1 if falhas else 0
 
 

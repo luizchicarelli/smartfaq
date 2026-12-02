@@ -194,3 +194,31 @@ def test_pagina_do_gov_sem_menu_nem_rodape():
     assert "menu" not in texto and "Compartilhe" not in texto and "Redes" not in texto
     with pytest.raises(ValueError, match="layout"):
         job.texto_de_pagina("<html>sem conteúdo</html>")
+
+
+def test_faixa_de_horario_ignora_formato():
+    assert job.faixa_horario("das 07h às 17h") == job.faixa_horario("de segunda à sexta-feira, das 07 às 17h") == "7h-17h"
+    assert job.faixa_horario("das 08h às 15:40h") == "8h-15h40"
+    assert job.faixa_horario("das 07h às 22h") != job.faixa_horario("das 07h às 17h")
+
+
+def test_divergencia_entre_secretaria_e_portal():
+    unidades = [
+        {"codigo_cnes": 1, "nome": "UBS NOVA MARILIA", "horario": "das 07h às 17h"},
+        {"codigo_cnes": 2, "nome": "UBS IGUAL", "horario": "das 07h às 17h"},
+        {"codigo_cnes": 3, "nome": "UBS SO NO PORTAL", "horario": ""},
+    ]
+    portal = {1: "das 07h às 22h", 2: "de segunda à sexta-feira, das 07 às 17h", 3: "das 07h às 17h"}
+    assert job.divergencias_de_horario(unidades, portal) == {
+        1: "das 07h às 17h no site da Secretaria Municipal da Saúde; das 07h às 22h no portal da Prefeitura"}
+
+
+def test_lista_de_whatsapp_da_prefeitura():
+    texto = ("Prefeitura de Marília WhatsApp Unidades de Saúde ALTO CAFEZAL – (14) 3454-9168 "
+             "J.K. l e ll – (14) 3415-2116 MARACÁ (PORTE III) – (14)3434-0067 TÓFFOLI – (14) 3417-7116 COMPARTILHAR")
+    itens = job.whatsapp_da_pagina(texto)
+    assert [i["nome"] for i in itens] == ["ALTO CAFEZAL", "J.K. I e II", "MARACÁ (PORTE III)", "TÓFFOLI"]
+    assert itens[0] == {"nome": "ALTO CAFEZAL", "telefones": {"34549168"}, "whatsapp": "(14) 3454-9168"}
+    unidades = [{"codigo_cnes": 9, "nome": "USF TOFOLI", "telefone": "14-34000000"},  # telefone do CNES diferente
+                {"codigo_cnes": 8, "nome": "UBS ALTO CAFEZAL", "telefone": "(14)34549168"}]
+    assert job.casar_horarios(unidades, itens, campo="whatsapp") == {8: "(14) 3454-9168", 9: "(14) 3417-7116"}

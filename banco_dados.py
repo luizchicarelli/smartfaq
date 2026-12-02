@@ -11,11 +11,17 @@ import psycopg
 CAMINHO_SECRETS = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".streamlit", "secrets.toml")
 
 
-def database_url() -> str:
-    url = os.environ.get("DATABASE_URL")
-    if not url and os.path.exists(CAMINHO_SECRETS):
+def segredo(nome: str):
+    """Variável de ambiente ou, no computador, .streamlit/secrets.toml."""
+    valor = os.environ.get(nome)
+    if not valor and os.path.exists(CAMINHO_SECRETS):
         with open(CAMINHO_SECRETS, "rb") as f:
-            url = tomllib.load(f).get("DATABASE_URL")
+            valor = tomllib.load(f).get(nome)
+    return valor
+
+
+def database_url() -> str:
+    url = segredo("DATABASE_URL")
     if not url:
         raise RuntimeError("DATABASE_URL não configurado (secrets.toml ou variável de ambiente).")
     return url

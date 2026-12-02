@@ -114,6 +114,9 @@ O job `atualizar_dados.py` baixa as fontes oficiais e grava no banco.
 | O que levar para se vacinar | Páginas do Ministério da Saúde: [Vacina na APS](https://www.gov.br/saude/pt-br/composicao/saps/vacina-na-aps) e [FAQ](https://www.gov.br/saude/pt-br/vacinacao/faq/vacinas/o-que-e-preciso-ser) | |
 | Unidades de saúde | [API de dados abertos do CNES](https://apidadosabertos.saude.gov.br/cnes/estabelecimentos) | Tipos 1 e 2, só quem atende pelo SUS: 58 unidades |
 | Horários das unidades | Páginas da [Secretaria Municipal da Saúde de Marília](https://saude.marilia.sp.gov.br/-unidades-basicas-de-saude/) | Coleta leve, uma por execução; `robots.txt` sem restrição em 03/11/2026 (decisão a confirmar com o professor) |
+| Divergência de horário | [Portal da Prefeitura: unidades de saúde](https://www.marilia.sp.gov.br/portal/secretarias-paginas/16/unidades-de-saude---marilia-e-regiao/) | Não substitui a Secretaria: só marca "horário a confirmar" quando as duas publicações divergem (ex.: UBS Nova Marília, 17h × 22h) |
+| WhatsApp das unidades | [Lista da Prefeitura](https://www.marilia.sp.gov.br/whatsapp-unidades-de-saude/) | 51 de 58 unidades; casado com o CNES pelo telefone e pelo nome |
+| Posição no mapa | Mesma API do CNES (latitude e longitude) | Aproximada, informada ao CNES; ponto fora do município vai para "Localização a conferir" |
 
 ## Atualização dos dados
 
@@ -166,14 +169,19 @@ Nenhum segredo vai para o git. O `.streamlit/secrets.toml` está no `.gitignore`
 ## Estrutura do repositório
 
 ```
-app.py                  interface Streamlit
+app.py                  entrada da interface: tema, navegação e rodapé
+telas.py                páginas: Perguntar, Calendário, Unidades (com a ficha), FAQ e Fontes
+diretorio.py            busca de unidades, ficha "Antes de ir" e texto compartilhado (sem Streamlit)
+assets/                 estilo.css e a marca
 pipeline_dados.py       extração, chunking, embeddings e busca
 rag.py                  prompt, guardrails e geração de resposta
 banco_dados.py          conexão com o Supabase
-atualizar_dados.py      job de ingestão (hash, reindexação, log)
+atualizar_dados.py      job de ingestão (hash, reindexação, log) e rascunhos do conteúdo editorial
+faq.py                  catálogo (12 perguntas, 2 atalhos, 19 marcos) e rascunho -> revisão -> público
+revisar.py              ferramenta da equipe para revisar e aprovar o conteúdo editorial
 requirements.txt        dependências
 PENDENCIAS.md           o que falta verificar e limitações conhecidas
-.streamlit/config.toml  tema (cor verde); o secrets.toml fica fora do git
+.streamlit/config.toml  tema da V2; o secrets.toml fica fora do git
 .github/workflows/      atualização diária dos dados
 sql/                    esquema do banco, carga inicial e aplicar.py
 testes/
@@ -182,6 +190,8 @@ testes/
   test_casos_demo.py        casos da demonstração contra o banco real
   test_linguagem_natural.py perguntas informais: o contexto certo chega ao LLM?
   test_atualizar_dados.py   job de ingestão (transação desfeita no fim)
+  test_faq.py               catálogo e revisão do conteúdo (registros fictícios, apagados no fim)
+  test_frontend.py          busca, ficha, link compartilhado e estados da tela (sem rede)
   fixtures/                 PDF usado no teste de extração
   avaliar.py                script manual: avaliação com as 60 perguntas e as informais
   medir_desempenho.py       script manual: tempo de cada etapa
@@ -238,8 +248,14 @@ python sql/aplicar.py sql/001_esquema.sql
 python sql/aplicar.py sql/002_unidades_e_municipio.sql
 python sql/aplicar.py sql/003_perguntas_avaliacao.sql
 python sql/aplicar.py sql/004_horario_das_unidades.sql
+python sql/aplicar.py sql/005_respostas_faq.sql
+python sql/aplicar.py sql/006_frontend_v2.sql
 python atualizar_dados.py
 ```
+
+Num banco que já tinha respostas prontas da versão anterior, rode uma vez
+`python sql/006_migrar_respostas.py` depois do `006`: elas viram rascunhos pendentes
+de revisão.
 
 Rode `python atualizar_dados.py` de novo quando quiser: se nada mudou, ele não
 regrava nada. Use `--forcar` para reindexar depois de mudar o chunking.
@@ -250,8 +266,8 @@ regrava nada. Use `--forcar` para reindexar depois de mudar o chunking.
 streamlit run app.py
 ```
 
-A barra lateral mostra **🟢 Núcleo RAG ativo** quando chave e banco estão certos.
-Sem chave, mostra **🟡 Modo protótipo**: responde direto da tabela de perguntas.
+Sem chave do Gemini ou sem banco, a consulta livre avisa que está indisponível e
+aponta para o FAQ, o calendário e o diretório; nada é respondido com dados de teste.
 
 ## Como publicar
 
@@ -271,8 +287,10 @@ branco: recarregue com F5. A causa não foi confirmada.
 python -m pytest testes/ -v
 ```
 
-São 102 testes. `test_rag.py` e `test_pipeline_dados.py` não usam rede. Os outros
-usam o Supabase (são pulados sem `DATABASE_URL`) e não deixam nada gravado.
+São 130 testes. `test_rag.py`, `test_pipeline_dados.py` e `test_frontend.py` não usam
+rede. Os outros usam o Supabase (são pulados sem `DATABASE_URL`) e não deixam nada
+gravado: `test_faq.py` usa itens e fontes fictícios `teste-<execução>-...`, fora do
+catálogo, e apaga só os da própria execução.
 
 ## Avaliação
 
@@ -290,15 +308,41 @@ não traz mais varicela (contraindicada na gravidez), o que acontecia com "to gr
 
 ## A interface
 
-- **Abertura:** o que é o SmartFAQ e de onde vêm os dados, em 3 cartões.
-- **Perguntas sugeridas** e **filtro por assunto** (Vacinas, Unidades e horários).
-- **Perguntas frequentes** em drop-down abaixo do campo. A resposta vem do RAG no
-  clique e fica no cache em memória. As listas `SUGESTOES` e `FAQ` ficam em `app.py`
-  e são escolhidas pelo grupo: nada do que as pessoas digitam é guardado (LGPD).
-- **"Reformulei sua pergunta: ..."** aparece quando o Gemini precisou reescrever a
-  pergunta, para conferir se ela foi entendida direito.
-- **Aviso de privacidade** abaixo do campo e **crédito da Secretaria** na coluna de
-  horário da tabela de unidades.
+Três destinos no topo, além do FAQ e das fontes: **Perguntar**, **Calendário** e
+**Unidades**. O estado de calendário e unidades fica na URL, então o Voltar do
+navegador e um link aberto em outra aba funcionam.
+
+- **Perguntar:** campo com rótulo sempre visível (até 500 caracteres), aviso de que a
+  pergunta pode ir ao Gemini e 2 atalhos com resposta pronta. O resultado fica na
+  sessão até "Limpar resultado", mesmo navegando pelo app; mostra a pergunta, a
+  resposta, as fontes com data, "Entendemos sua pergunta como…" quando o Gemini
+  reescreveu e "Ver ficha da unidade" quando a pergunta cita uma unidade. Cada
+  situação do RAG tem título e ação próprios (`ESTADOS` em `telas.py`).
+- **Calendário:** 5 fases e 19 marcos. O marco e a pergunta equivalente do FAQ
+  mostram a mesma resposta; "Encontrar unidade" leva ao diretório e volta ao marco.
+- **Unidades:** busca sem acento por nome, bairro ou endereço; lista de 6 em 6 ou
+  mapa, com o mesmo filtro. A ficha **Antes de ir** traz endereço e rota, horário da
+  unidade e da sala de vacinação, telefone, WhatsApp e fonte e data de cada campo.
+  O link compartilhado leva só à ficha (`/unidades?unidade=<CNES>`).
+
+### Revisão do conteúdo editorial
+
+As respostas do FAQ e do calendário saem do RAG como **rascunhos**
+(`rascunhos_faq`) e só aparecem depois de aprovadas por alguém da equipe; as de
+vacinação, também por um profissional de saúde. A tela lê apenas `respostas_faq`, e
+uma resposta deixa de aparecer ("Resposta em atualização") quando alguma fonte que
+ela usou muda. O job gera os rascunhos que faltam; quem revisa usa:
+
+```bash
+python revisar.py listar
+python revisar.py mostrar bebe-2-meses          # mostra o CÓDIGO DA VERSÃO lida
+python revisar.py aprovar bebe-2-meses --versao <código> --revisor "Nome Sobrenome"
+python revisar.py revisao-profissional bebe-2-meses --versao <código> --profissional "Nome, CRM/COREN"
+python revisar.py devolver bebe-2-meses --revisor "Nome" --motivo "..."
+```
+
+Só a versão lida pode ser aprovada: se o texto ou uma fonte mudou depois do
+`mostrar`, nada é publicado. Cada aprovação fica em `revisoes_faq`.
 
 ## Parâmetros atuais
 

@@ -23,3 +23,4 @@ jobs:
         run: python atualizar_dados.py
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}  # opcional: gera as respostas prontas do FAQ
