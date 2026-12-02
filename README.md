@@ -325,7 +325,7 @@ branco: recarregue com F5. A causa não foi confirmada.
 python -m pytest testes/ -v
 ```
 
-São 131 testes. `test_rag.py`, `test_pipeline_dados.py` e `test_frontend.py` não usam
+São 136 testes. `test_rag.py`, `test_pipeline_dados.py` e `test_frontend.py` não usam
 rede. Os outros usam o Supabase (são pulados sem `DATABASE_URL`) e não deixam nada
 gravado: `test_faq.py` usa itens e fontes fictícios `teste-<execução>-...`, fora do
 catálogo, e apaga só os da própria execução.
@@ -388,6 +388,11 @@ disponível, o grupo publicou todos os rascunhos de uma vez:
 ```bash
 python revisar.py aprovar-lote --revisor "Nome Sobrenome" --motivo "..." --dispensar-profissional
 ```
+
+Para gerar de novo um item já publicado (por exemplo, depois de corrigir a busca), use
+`python revisar.py gerar <item> --refazer`: a resposta publicada só muda quando o novo
+rascunho for aprovado. Trocar a pergunta de um item em `faq.py` também deixa a resposta
+antiga "em atualização".
 
 O lote publica só rascunhos em dia (fonte mudou = continua em atualização) e fica no
 histórico como "Aprovação em lote, sem leitura item a item", com o motivo e a dispensa
@@ -493,6 +498,10 @@ uma instalação nova pode trazer versões mais recentes.
   processo cair no meio, o Postgres solta o lock e nada parcial fica gravado.
 - **Estado na URL:** `?fase=&marco=` no calendário e `?busca=&modo=&unidade=&origem=`
   nas unidades. O link compartilhado é só `/unidades?unidade=<CNES>`.
+- **Idades que a busca reconhece:** "ao nascer" e "recém-nascido" contam como idade (a
+  BCG está como "dose única ao nascer"), e a idade pode estar numa lista sem unidade
+  em cada número ("aos 6, 7 e 9 meses", como a IN escreve a covid). "Dupla adulto" e
+  "dT" contam como vacina citada, então a busca vai à seção dela.
 - **Portal da Prefeitura só para divergência:** a Secretaria segue como fonte oficial
   do horário; o portal só marca "a confirmar" quando as duas publicações discordam.
 - **Guardrails em duas camadas:** `guardrail_pre` (palavras-chave, antes do LLM) e
@@ -519,9 +528,9 @@ uma instalação nova pode trazer versões mais recentes.
 - **Agendamento do job:** o GitHub desliga o agendamento depois de 60 dias sem atividade
   no repositório, e avisa por e-mail. Basta reativar na aba *Actions*.
 - **Conteúdo publicado em lote:** as respostas do FAQ e do calendário foram publicadas
-  sem leitura item a item e sem profissional de saúde, para a apresentação. Quatro
-  ficaram fracas: "ao nascer" (só Hepatite B, falta a BCG), "9 meses", "gestante ·
-  primeira consulta" e "adulto · reforços" (as duas últimas dizem que não encontraram).
+  sem leitura item a item e sem profissional de saúde, para a apresentação. As que
+  saíram incompletas na primeira geração (ao nascer, 6 e 9 meses, reforço da dT e
+  gestante no pré-natal) foram refeitas depois da correção da busca, ainda em 02/12.
 - **Posições no mapa:** vêm do CNES e são aproximadas; a USF Aeroporto está cadastrada
   fora do município. Nenhuma fonte publica o horário da sala de vacinação.
 - **Limites do Streamlit:** o foco do teclado não vai sozinho para o resultado depois

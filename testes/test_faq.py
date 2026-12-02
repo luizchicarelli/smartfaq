@@ -314,3 +314,25 @@ def test_aprovacao_em_lote_registra_o_lote_e_respeita_a_revisao_profissional(con
     assert set(faq.respostas_publicas(conexao, itens)) == {comum, vacina}
     notas = [n for (n,) in conexao.execute("select nota from revisoes_faq where item = %s order by id", (vacina,))]
     assert all("Aprovação em lote" in n for n in notas) and "Revisão profissional dispensada." in notas[-1]
+
+
+def test_refazer_gera_novo_rascunho_sem_mexer_na_publicada(conexao):
+    item, pergunta, fonte = _novo_item(conexao, "refazer")
+    faq.garantir_rascunho(conexao, item, pergunta, _responder(fonte, "Antiga"))
+    faq.aprovar(conexao, item, _ler(conexao, item), "Revisor Fictício", CHECK_OK)
+    assert faq.garantir_rascunho(conexao, item, pergunta, _responder(fonte, "Nova")) == "publicada"
+    assert faq.garantir_rascunho(conexao, item, pergunta, _responder(fonte, "Nova"), refazer=True) == "gerado"
+    assert faq.respostas_publicas(conexao, [item])[item]["resposta"].startswith("Antiga")  # até aprovar a nova
+    faq.aprovar(conexao, item, _ler(conexao, item), "Revisor Fictício", CHECK_OK)
+    assert faq.respostas_publicas(conexao, [item])[item]["resposta"].startswith("Nova")
+
+
+def test_pergunta_trocada_no_catalogo_vira_em_atualizacao(conexao, monkeypatch):
+    item, pergunta, fonte = _novo_item(conexao, "troca")
+    faq.garantir_rascunho(conexao, item, pergunta, _responder(fonte))
+    faq.aprovar(conexao, item, _ler(conexao, item), "Revisor Fictício", CHECK_OK)
+    monkeypatch.setitem(faq.ITENS, item, pergunta)
+    assert item in faq.respostas_publicas(conexao, [item])
+    monkeypatch.setitem(faq.ITENS, item, pergunta + " (nova redação)")
+    assert faq.respostas_publicas(conexao, [item]) == {}
+    assert faq.garantir_rascunho(conexao, item, faq.ITENS[item], _responder(fonte)) == "gerado"

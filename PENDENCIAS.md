@@ -8,11 +8,11 @@
   Em 02/12/2026, às 09:54, os 29 conteúdos foram publicados **em lote**, sem leitura
   item a item e sem profissional de saúde, para a apresentação do protótipo
   (`revisar.py aprovar-lote`, registrado em `revisoes_faq`). Nos itens de vacinação,
-  a tela avisa que ainda não houve revisão profissional. Quatro respostas ficaram
-  fracas e convém refazer antes de mostrar: "ao nascer" (só Hepatite B, falta a BCG),
-  "9 meses" (só febre amarela), "gestante · primeira consulta" e "adulto · reforços"
-  (as duas dizem que não encontraram a informação). **O que fazer:** ajustar a pergunta
-  desses itens em `faq.py`, gerar de novo (`revisar.py gerar <item>`) e aprovar.
+  a tela avisa que ainda não houve revisão profissional. As cinco respostas que saíram
+  incompletas (ao nascer sem a BCG, 6 e 9 meses sem a covid, reforço da dT e gestante no
+  pré-natal sem resposta) foram refeitas às 10:09, depois de corrigir a busca, e
+  publicadas pelo mesmo lote. **O que fazer:** quando houver um profissional de saúde,
+  revisar os 22 itens de vacinação (`revisar.py mostrar` / `revisao-profissional`).
 
 - [x] **Publicar a V2.** PR #2 entrou na `main` em 02/12/2026, às 09:47. Desde 09:54, o
   FAQ, os atalhos e o calendário publicados mostram só conteúdo aprovado.

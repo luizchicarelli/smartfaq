@@ -98,6 +98,32 @@ def test_trechos_da_idade_acha_a_idade_no_meio_da_lista():
     assert len(trechos) == 1 and "[Vacina A]" in trechos[0][1]
 
 
+def test_idade_em_lista_sem_unidade_em_cada_numero():
+    # É assim que a IN escreve a covid; antes, 6 e 9 meses perdiam essa vacina
+    chunks = [("[Vacina covid-19] 3 doses (aos 6, 7 e 9 meses de idade) com a vacina Comirnaty.", "f"),
+              ("[Vacina E] 2 doses (aos 6 e 7 meses de idade).", "f"),
+              ("[Vacina F] 1 dose aos 16 meses.", "f")]
+    for idade, esperado in (("6", 2), ("7", 2), ("9", 1)):
+        assert len(pd.trechos_da_idade(idade, "meses", chunks)) == esperado, idade
+    assert pd.trechos_da_idade("1", "meses", chunks) == []  # "16" não é "1"
+
+
+def test_ao_nascer_e_idade():
+    assert pd._extrair_termo_idade("quais vacinas o bebe toma ao nascer?") == ("0", "nascer")
+    assert pd._extrair_termo_idade("vacina do recém-nascido") == ("0", "nascer")
+    chunks = [("[Vacina BCG] Esquema básico: dose única ao nascer, ainda na maternidade.", "f"),
+              ("[Vacina hepatite B] Esquema básico: 1 dose, logo após o nascimento, na sala de parto.", "f"),
+              ("[Vacina VIP] Criança a partir de 2 meses.", "f")]
+    assert [t[1][:12] for t in pd.trechos_da_idade("0", "nascer", chunks)] == ["[Vacina BCG]", "[Vacina hepa"]
+
+
+def test_dupla_adulto_e_vacina_citada():
+    # Citou a dT: busca na seção dela, e não na lista inteira do adulto
+    assert pd._extrair_grupo("De quanto em quanto tempo o adulto deve tomar o reforço da vacina dupla adulto (dT)?") is None
+    assert pd._extrair_grupo("Quais vacinas um adulto deve ter em dia?") == "adulto"
+    assert pd._extrair_grupo("vacinas dtp para criança") == "crianca"  # "dtp" não é "dt"
+
+
 def _secao(titulo, publico):
     return (f"[{titulo}] Indicação x. Idade para vacinação e/ou grupo recomendado {publico} Esquema de vacinação y", "f")
 
