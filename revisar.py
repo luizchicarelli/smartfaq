@@ -7,7 +7,12 @@ Revisão do conteúdo editorial (FAQ e calendário) antes de ir ao público.
                       [--exige-profissional] [--nota "..."]
     python revisar.py revisao-profissional <item> --versao <código> --profissional "Nome, registro"
     python revisar.py devolver <item> --revisor "Nome" --motivo "..."
-    python revisar.py gerar [<item>]                 gera rascunho do que falta (gasta Gemini)
+    python revisar.py gerar [<item>] [--refazer]     gera rascunho do que falta (gasta Gemini); --refazer
+                                                     gera de novo um item já publicado (a publicada só
+                                                     muda quando o novo rascunho for aprovado)
+    python revisar.py aprovar-lote --revisor "Nome" --motivo "..." [--dispensar-profissional]
+                      publica de uma vez todos os rascunhos em dia, SEM leitura item a item;
+                      fica registrado como lote, com o motivo, no histórico
 
 Só a versão lida pode ser aprovada: se o texto ou uma fonte mudou depois do
 "mostrar", nada é publicado e é preciso ler de novo. Itens de vacinação também
@@ -74,7 +79,8 @@ def _checklist_interativo() -> dict:
 
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description="Revisão do FAQ e do calendário do SmartFAQ")
-    p.add_argument("acao", choices=["listar", "mostrar", "aprovar", "revisao-profissional", "devolver", "gerar"])
+    p.add_argument("acao", choices=["listar", "mostrar", "aprovar", "revisao-profissional", "devolver", "gerar",
+                                    "aprovar-lote"])
     p.add_argument("item", nargs="?")
     p.add_argument("--versao")
     p.add_argument("--revisor")
@@ -82,12 +88,19 @@ def main(argv=None) -> int:
     p.add_argument("--motivo")
     p.add_argument("--nota")
     p.add_argument("--exige-profissional", action="store_true")
+    p.add_argument("--dispensar-profissional", action="store_true")
+    p.add_argument("--refazer", action="store_true")
     a = p.parse_args(argv)
 
     if a.acao == "gerar":
         itens = {a.item: faq.ITENS[a.item]} if a.item else None
-        print(faq.main() if itens is None else _gerar_um(itens))
+        print(faq.main() if itens is None else _gerar_um(itens, a.refazer))
         return 0
+    if a.acao == "aprovar-lote":
+        with banco_dados.conectar() as conexao:
+            contagem = faq.aprovar_em_lote(conexao, a.revisor, a.motivo, a.dispensar_profissional)
+        print(", ".join(f"{n} {e}" for e, n in sorted(contagem.items())))
+        return 0 if "sem_revisor_ou_motivo" not in contagem else 1
     if a.acao != "listar" and a.item not in faq.ITENS:
         print(f"Item desconhecido: {a.item}. Rode 'listar'.")
         return 1
@@ -112,7 +125,7 @@ def main(argv=None) -> int:
     return 0 if resultado in ("publicada", "aguardando_profissional", "devolvida") else 1
 
 
-def _gerar_um(itens) -> str:
+def _gerar_um(itens, refazer=False) -> str:
     import os
 
     import pipeline_dados
@@ -123,7 +136,7 @@ def _gerar_um(itens) -> str:
                                       modelo=os.environ.get("GEMINI_MODEL") or banco_dados.segredo("GEMINI_MODEL"))
     with banco_dados.conectar() as conexao:
         return faq.gerar_faltantes(conexao, lambda q: rag.responder_assistente(q, pipeline_dados.buscar, llm, reformular=llm),
-                                   itens)
+                                   itens, refazer)
 
 
 if __name__ == "__main__":

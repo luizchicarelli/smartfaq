@@ -14,7 +14,24 @@ Bacharelado em Inteligência Artificial, UNIMAR), desenvolvido em 3 duplas:
 |---|---|---|
 | Dupla 1 | Dados, ingestão e busca | `atualizar_dados.py`, `pipeline_dados.py`, `banco_dados.py`, `sql/` |
 | Dupla 2 | Núcleo de IA / RAG (prompt, guardrails, geração de resposta) | `rag.py` |
-| Dupla 3 | Interface (Streamlit) e banco de perguntas de teste | `app.py`, `sql/003_perguntas_avaliacao.sql` |
+| Dupla 3 | Interface (Streamlit), revisão do conteúdo e banco de perguntas de teste | `app.py`, `telas.py`, `diretorio.py`, `assets/`, `faq.py`, `revisar.py`, `sql/003_perguntas_avaliacao.sql` |
+
+## Novidades da V2 (dezembro de 2026)
+
+A V2 juntou o melhor do app anterior e das versões A e B do front-end, seguindo o
+*Plano do Front-end V2* do grupo e o protótipo HTML (PR #2).
+
+| Área | O que mudou |
+|---|---|
+| Navegação | Cinco destinos no topo: Perguntar, Calendário, Unidades, FAQ e Fontes. O estado de calendário e unidades fica na URL (Voltar do navegador e link em outra aba funcionam). |
+| Consulta | O resultado fica na tela até "Limpar resultado", mesmo navegando. Cada situação do RAG tem título, texto e ação próprios (inclusive Gemini fora do ar). "Entendemos sua pergunta como…" quando o Gemini reescreve. "Ver ficha da unidade" quando a pergunta cita uma unidade. |
+| FAQ | 12 perguntas (6 visíveis + "Ver todas"), filtros Todos, Vacinas, Unidades e horários, Documentos, e 2 atalhos com resposta pronta. Abrir uma resposta não chama o Gemini. |
+| Calendário | 5 fases da vida e 19 marcos. Marco e pergunta do FAQ equivalente mostram a mesma resposta. "Encontrar unidade" leva ao diretório e volta ao marco. |
+| Unidades | Busca sem acento (inclusive o "JOQUEY" do CNES), lista de 6 em 6 ou mapa com o mesmo filtro, ficha **Antes de ir** (endereço, rota, horário da unidade e da sala de vacinação, telefone, WhatsApp, fonte e data por campo) e link limpo para compartilhar. |
+| Conteúdo editorial | Respostas do FAQ e do calendário são geradas como rascunho e só aparecem depois de aprovadas (`revisar.py`). Mudar uma fonte invalida só as respostas que a usaram. |
+| Dados | Posição das unidades (CNES), divergência de horário (portal da Prefeitura) e WhatsApp das unidades (lista da Prefeitura). |
+| Privacidade | O texto livre fica só na sessão de quem perguntou; o aviso diz que a pergunta pode ir ao Gemini. |
+| Saiu | O modo protótipo (respostas do conjunto de avaliação) e a barra lateral técnica. |
 
 ## Infraestrutura
 
@@ -23,16 +40,17 @@ Bacharelado em Inteligência Artificial, UNIMAR), desenvolvido em 3 duplas:
  Instrução Normativa (gov.br)           atualizar_dados.yml
  Páginas do Ministério da Saúde  ─────► roda atualizar_dados.py
  API de dados abertos do CNES           todo dia ou à mão
- Secretaria da Saúde de Marília                │
+ Secretaria da Saúde de Marília         (fontes + rascunhos do FAQ)
+ Portal e WhatsApp da Prefeitura               │
                                                │ só grava o que mudou
                                                ▼
- USUÁRIO                                SUPABASE
-    │                                   Postgres + pgvector
-    ▼                                   fontes, chunks, unidades,
- STREAMLIT COMMUNITY CLOUD  ◄─────────► perguntas_avaliacao, log_ingestao
- app.py + rag.py + pipeline_dados.py
- embeddings locais (fastembed)
-    │
+ USUÁRIO                                SUPABASE (Postgres + pgvector)
+    │                                   fontes, chunks, unidades, log_ingestao,
+    ▼                                   perguntas_avaliacao, respostas_faq,
+ STREAMLIT COMMUNITY CLOUD  ◄─────────► rascunhos_faq, revisoes_faq
+ app.py + telas.py + rag.py                    ▲
+ pipeline_dados.py, embeddings locais          │ aprova rascunhos
+    │                                   EQUIPE: python revisar.py
     ▼
  GOOGLE GEMINI (gera o texto da resposta)
 ```
@@ -48,6 +66,15 @@ Bacharelado em Inteligência Artificial, UNIMAR), desenvolvido em 3 duplas:
 Todos os serviços estão no plano gratuito.
 
 ## Como uma pergunta é respondida
+
+Há dois caminhos:
+
+- **Conteúdo do catálogo** (FAQ, atalhos e calendário): a tela mostra a resposta já
+  aprovada, guardada em `respostas_faq`. Não chama o Gemini. Sem resposta aprovada e
+  vigente, aparece "Resposta em atualização". Uma pergunta digitada igual a uma do
+  catálogo também recebe a resposta aprovada.
+- **Pergunta livre** (qualquer outra coisa digitada): passa pelo RAG na hora, como no
+  diagrama abaixo. Não depende de aprovação, mas depende do Gemini estar disponível.
 
 ```
 Pergunta do usuário ("to gravida qual vacina tomo")
@@ -68,6 +95,7 @@ Pergunta do usuário ("to gravida qual vacina tomo")
 ┌────────────────────────┐
 │ buscar()               │  busca híbrida:
 │ (pipeline_dados.py)    │   1) cita uma unidade pelo nome? → tabela unidades
+│                        │      (+ horário, divergência e WhatsApp)
 │                        │   2) cita idade ou grupo? → todas as vacinas que batem
 │                        │   3) cita uma vacina? → busca semântica só na seção dela
 │                        │   4) senão → busca semântica (pgvector)
@@ -77,7 +105,7 @@ Pergunta do usuário ("to gravida qual vacina tomo")
 ┌────────────────────────┐
 │ contexto suficiente?   │─── não ──► reserva: o Gemini reescreve a pergunta em português
 └────────────────────────┘            formal, ela passa de novo pelo guardrail e pela busca.
-      │ sim                           A tela mostra "Reformulei sua pergunta: ...".
+      │ sim                           A tela mostra "Entendemos sua pergunta como…".
       │                               Se ainda não achar: "não encontrei" + UBS,
       │                               Secretaria e Disque Saúde 136
       │ sim
@@ -100,9 +128,10 @@ O sistema **não inventa informação**: sem evidência suficiente nas fontes, e
 que não encontrou. Também não dá diagnóstico, tratamento nem prescrição: pergunta
 clínica é encaminhada para a UBS ou um profissional de saúde.
 
-**Privacidade:** o texto das perguntas não é gravado no banco nem nos logs. As
-respostas já dadas ficam só na memória do app, para pergunta repetida não gastar
-cota do Gemini.
+**Privacidade:** o texto das perguntas não é gravado no banco, nos logs nem na URL.
+Uma pergunta livre repetida fica guardada só na sessão de quem perguntou; o que é
+compartilhado entre todos é apenas o conteúdo aprovado do catálogo. O aviso abaixo
+do campo diz que a pergunta pode ser enviada ao Gemini, do Google.
 
 ## Fontes de dados
 
@@ -128,6 +157,10 @@ disparar à mão em *Actions > Atualizar dados > Run workflow*. Em cada fonte, o
 2. Se o hash for igual ao salvo, não mexe nos dados.
 3. Se mudou, gera os novos trechos e embeddings e troca tudo numa única transação.
 4. Registra o resultado em `log_ingestao`.
+5. No fim, gera o **rascunho** de cada item do catálogo que não tem resposta aprovada
+   e vigente (precisa de `GEMINI_API_KEY`). Rascunho não aparece na tela: espera a
+   revisão. A posição das unidades é gravada a cada execução, fora do hash do CNES,
+   para não invalidar respostas.
 
 **Se uma fonte falhar**, os dados anteriores continuam valendo e o job termina em
 vermelho. O mesmo vale para conteúdo suspeito, como PDF sem texto ou página que
@@ -145,16 +178,19 @@ atualiza as 3 fontes do Ministério.
 |---|---|
 | `fontes` | Origem, URL, hash, datas e município de cada fonte |
 | `chunks` | Trechos de texto + embedding `vector(384)`, com índice HNSW (cosseno) |
-| `unidades` | Dados do CNES + horário, com `codigo_cnes` como chave primária |
+| `unidades` | Dados do CNES + horário, posição, divergência de horário e WhatsApp, com `codigo_cnes` como chave primária |
 | `perguntas_avaliacao` | 60 perguntas de teste, usadas para avaliação |
 | `log_ingestao` | Histórico de cada execução do job, por fonte |
+| `rascunhos_faq` | Rascunho gerado pelo RAG para cada item do catálogo, com a versão de cada fonte usada; nunca é lido pela tela |
+| `respostas_faq` | Só o conteúdo aprovado que pode aparecer ao público, com quem aprovou, quando e a versão das fontes |
+| `revisoes_faq` | Histórico de aprovações, revisões profissionais e devoluções; só recebe linhas |
 
 O esquema está em `sql/`. As tabelas têm RLS ativo e sem acesso para os papéis `anon` e
 `authenticated`: só o app e o job acessam, por conexão direta ao Postgres.
 
 `fontes` e `unidades` têm o campo `codigo_ibge`. Outra cidade é mais um código em
-`MUNICIPIOS` e suas páginas em `PAGINAS_HORARIOS` (`atualizar_dados.py`). Hoje só
-Marília (352900) é carregada.
+`MUNICIPIOS` e suas páginas em `PAGINAS_HORARIOS`, `PAGINAS_PORTAL` e
+`PAGINAS_WHATSAPP` (`atualizar_dados.py`). Hoje só Marília (352900) é carregada.
 
 ## Segredos
 
@@ -164,7 +200,7 @@ Nenhum segredo vai para o git. O `.streamlit/secrets.toml` está no `.gitignore`
 |---|---|---|
 | Na sua máquina | `.streamlit/secrets.toml` | `GEMINI_API_KEY`, `DATABASE_URL` |
 | Streamlit Cloud | *Advanced settings > Secrets* | `GEMINI_API_KEY`, `DATABASE_URL` |
-| GitHub Actions | *Settings > Secrets and variables > Actions* | `DATABASE_URL` |
+| GitHub Actions | *Settings > Secrets and variables > Actions* | `DATABASE_URL`; `GEMINI_API_KEY` (opcional, para gerar os rascunhos do FAQ e do calendário) |
 
 ## Estrutura do repositório
 
@@ -274,8 +310,10 @@ aponta para o FAQ, o calendário e o diretório; nada é respondido com dados de
 1. **App:** em [share.streamlit.io](https://share.streamlit.io), crie o app a partir
    do repositório. *Main file:* `app.py`; Python 3.12. Cole os segredos em *Advanced
    settings > Secrets*. Cada push na `main` republica o app.
-2. **Atualização dos dados:** crie o segredo `DATABASE_URL` no repositório do GitHub.
-   O workflow já está pronto.
+2. **Atualização dos dados:** crie o segredo `DATABASE_URL` no repositório do GitHub
+   (e `GEMINI_API_KEY`, para o job gerar rascunhos). O workflow já está pronto.
+3. **Conteúdo:** depois de publicar, confira `python revisar.py listar`. Item que não
+   estiver publicado aparece como "Resposta em atualização".
 
 O Streamlit Cloud coloca o app para dormir depois de 12 h sem acesso, e a primeira
 carga fica lenta. Às vezes um arquivo da página falha e aparece um erro ou a tela em
@@ -287,7 +325,7 @@ branco: recarregue com F5. A causa não foi confirmada.
 python -m pytest testes/ -v
 ```
 
-São 130 testes. `test_rag.py`, `test_pipeline_dados.py` e `test_frontend.py` não usam
+São 136 testes. `test_rag.py`, `test_pipeline_dados.py` e `test_frontend.py` não usam
 rede. Os outros usam o Supabase (são pulados sem `DATABASE_URL`) e não deixam nada
 gravado: `test_faq.py` usa itens e fontes fictícios `teste-<execução>-...`, fora do
 catálogo, e apaga só os da própria execução.
@@ -344,6 +382,24 @@ python revisar.py devolver bebe-2-meses --revisor "Nome" --motivo "..."
 Só a versão lida pode ser aprovada: se o texto ou uma fonte mudou depois do
 `mostrar`, nada é publicado. Cada aprovação fica em `revisoes_faq`.
 
+**Aprovação em lote (protótipo).** Para a apresentação, sem um profissional de saúde
+disponível, o grupo publicou todos os rascunhos de uma vez:
+
+```bash
+python revisar.py aprovar-lote --revisor "Nome Sobrenome" --motivo "..." --dispensar-profissional
+```
+
+Para gerar de novo um item já publicado (por exemplo, depois de corrigir a busca), use
+`python revisar.py gerar <item> --refazer`: a resposta publicada só muda quando o novo
+rascunho for aprovado. Trocar a pergunta de um item em `faq.py` também deixa a resposta
+antiga "em atualização".
+
+O lote publica só rascunhos em dia (fonte mudou = continua em atualização) e fica no
+histórico como "Aprovação em lote, sem leitura item a item", com o motivo e a dispensa
+da revisão profissional. Nos itens de vacinação publicados assim, a tela avisa:
+"ainda sem revisão de um profissional de saúde. Confirme na UBS". Se depois do job
+alguma resposta voltar para "em atualização" (uma fonte mudou), rode o lote de novo.
+
 ## Parâmetros atuais
 
 | Parâmetro | Valor |
@@ -357,6 +413,11 @@ Só a versão lida pode ser aprovada: se o texto ou uma fonte mudou depois do
 | LLM | Google Gemini: `gemini-3.8-flash`, com 2 modelos reserva |
 | Edição da fonte de vacinação | Instrução Normativa de 2026 |
 | Formato das fontes na resposta | `Título (atualizado em dd/mm/aaaa) — link` |
+| Catálogo editorial | 12 perguntas do FAQ, 2 atalhos e 19 marcos do calendário: 29 conteúdos (2 compartilhados) em `faq.py` |
+| Validade de uma resposta aprovada | Enquanto todas as fontes que ela usou mantiverem a mesma data de atualização |
+| Cache | Conteúdo aprovado: 2 min; fontes e unidades: 10 min; pergunta livre: só na sessão |
+| Núcleo RAG | Montado na abertura; se falhar, nova tentativa só depois de 5 min |
+| Limites do município no mapa | latitude −22,45 a −21,85; longitude −50,25 a −49,65 |
 
 **Prompt final** (`PROMPT_SISTEMA` e `montar_prompt` em `rag.py`): traz 7 regras, seguidas
 do contexto delimitado e da pergunta. Cada trecho vai como `[TRECHO n | fonte: nome]`. As
@@ -424,6 +485,25 @@ uma instalação nova pode trazer versões mais recentes.
   nada achou evidência, o Gemini reescreve a pergunta (1 chamada a mais). O LLM
   continua recebendo a pergunta original. As duas primeiras camadas são grátis e
   testáveis; a terceira cobre o que ninguém previu.
+- **Streamlit, e não FastAPI:** a versão B do colega (HTML + FastAPI) era a mais
+  bonita, mas exigia outra hospedagem. A V2 ficou no Streamlit Cloud e trouxe o visual
+  do protótipo por CSS (`assets/estilo.css`) e containers com `key`.
+- **Rascunho e publicação separados:** o que o RAG gera vai para `rascunhos_faq`; a tela
+  só lê `respostas_faq`. Assim, nenhuma versão antiga da interface consegue mostrar
+  rascunho, e uma falha de geração nunca apaga uma resposta aprovada.
+- **Aprovar só a versão lida:** o código de versão é um hash do texto, do status, da
+  reformulação e da versão de cada fonte; a aprovação trava a linha, confere o código
+  e grava a publicação e o histórico na mesma transação.
+- **Uma geração por item:** `pg_try_advisory_xact_lock` preso à transação. Se o
+  processo cair no meio, o Postgres solta o lock e nada parcial fica gravado.
+- **Estado na URL:** `?fase=&marco=` no calendário e `?busca=&modo=&unidade=&origem=`
+  nas unidades. O link compartilhado é só `/unidades?unidade=<CNES>`.
+- **Idades que a busca reconhece:** "ao nascer" e "recém-nascido" contam como idade (a
+  BCG está como "dose única ao nascer"), e a idade pode estar numa lista sem unidade
+  em cada número ("aos 6, 7 e 9 meses", como a IN escreve a covid). "Dupla adulto" e
+  "dT" contam como vacina citada, então a busca vai à seção dela.
+- **Portal da Prefeitura só para divergência:** a Secretaria segue como fonte oficial
+  do horário; o portal só marca "a confirmar" quando as duas publicações discordam.
 - **Guardrails em duas camadas:** `guardrail_pre` (palavras-chave, antes do LLM) e
   `guardrail_pos` (padrões de risco clínico, depois). Nenhuma das duas sozinha é 100%
   confiável.
@@ -447,6 +527,15 @@ uma instalação nova pode trazer versões mais recentes.
   cor desliga o modo escuro automático.
 - **Agendamento do job:** o GitHub desliga o agendamento depois de 60 dias sem atividade
   no repositório, e avisa por e-mail. Basta reativar na aba *Actions*.
+- **Conteúdo publicado em lote:** as respostas do FAQ e do calendário foram publicadas
+  sem leitura item a item e sem profissional de saúde, para a apresentação. As que
+  saíram incompletas na primeira geração (ao nascer, 6 e 9 meses, reforço da dT e
+  gestante no pré-natal) foram refeitas depois da correção da busca, ainda em 02/12.
+- **Posições no mapa:** vêm do CNES e são aproximadas; a USF Aeroporto está cadastrada
+  fora do município. Nenhuma fonte publica o horário da sala de vacinação.
+- **Limites do Streamlit:** o foco do teclado não vai sozinho para o resultado depois
+  do envio; no celular, a navegação do topo vira o menu "»"; o AppTest falha com o
+  filtro segmentado no 1.50, por isso a tela é testada no navegador.
 
 O que falta verificar ou decidir está em [PENDENCIAS.md](PENDENCIAS.md).
 

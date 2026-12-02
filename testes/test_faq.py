@@ -294,3 +294,45 @@ def test_leitura_publica_ignora_item_fora_do_catalogo(conexao):
     assert item not in faq.respostas_publicas(conexao)  # a tela só pede itens do catálogo
     publicas = json.dumps(faq.respostas_publicas(conexao), default=str)
     assert EXECUCAO not in publicas
+
+
+def test_aprovacao_em_lote_registra_o_lote_e_respeita_a_revisao_profissional(conexao, monkeypatch):
+    comum, p1, f1 = _novo_item(conexao, "lote-comum")
+    vacina, p2, f2 = _novo_item(conexao, "lote-vacina")
+    sem_rascunho = f"{PREFIXO}lote-vazio"
+    for item, pergunta, fonte in ((comum, p1, f1), (vacina, p2, f2)):
+        faq.garantir_rascunho(conexao, item, pergunta, _responder(fonte))
+    monkeypatch.setattr(faq, "EXIGE_REVISAO_PROFISSIONAL", faq.EXIGE_REVISAO_PROFISSIONAL | {vacina})
+    itens = [comum, vacina, sem_rascunho]
+    assert faq.aprovar_em_lote(conexao, "", "motivo", itens=itens) == {"sem_revisor_ou_motivo": 1}
+    assert faq.aprovar_em_lote(conexao, "Revisor Fictício", "teste", itens=itens) == \
+        {"publicada": 1, "aguardando_profissional": 1, "sem_rascunho": 1}
+    assert set(faq.respostas_publicas(conexao, itens)) == {comum}
+    # Dispensa explícita: a vacina vai ao público e a nota registra a dispensa
+    assert faq.aprovar_em_lote(conexao, "Revisor Fictício", "teste", dispensar_profissional=True, itens=[vacina]) \
+        == {"publicada": 1}
+    assert set(faq.respostas_publicas(conexao, itens)) == {comum, vacina}
+    notas = [n for (n,) in conexao.execute("select nota from revisoes_faq where item = %s order by id", (vacina,))]
+    assert all("Aprovação em lote" in n for n in notas) and "Revisão profissional dispensada." in notas[-1]
+
+
+def test_refazer_gera_novo_rascunho_sem_mexer_na_publicada(conexao):
+    item, pergunta, fonte = _novo_item(conexao, "refazer")
+    faq.garantir_rascunho(conexao, item, pergunta, _responder(fonte, "Antiga"))
+    faq.aprovar(conexao, item, _ler(conexao, item), "Revisor Fictício", CHECK_OK)
+    assert faq.garantir_rascunho(conexao, item, pergunta, _responder(fonte, "Nova")) == "publicada"
+    assert faq.garantir_rascunho(conexao, item, pergunta, _responder(fonte, "Nova"), refazer=True) == "gerado"
+    assert faq.respostas_publicas(conexao, [item])[item]["resposta"].startswith("Antiga")  # até aprovar a nova
+    faq.aprovar(conexao, item, _ler(conexao, item), "Revisor Fictício", CHECK_OK)
+    assert faq.respostas_publicas(conexao, [item])[item]["resposta"].startswith("Nova")
+
+
+def test_pergunta_trocada_no_catalogo_vira_em_atualizacao(conexao, monkeypatch):
+    item, pergunta, fonte = _novo_item(conexao, "troca")
+    faq.garantir_rascunho(conexao, item, pergunta, _responder(fonte))
+    faq.aprovar(conexao, item, _ler(conexao, item), "Revisor Fictício", CHECK_OK)
+    monkeypatch.setitem(faq.ITENS, item, pergunta)
+    assert item in faq.respostas_publicas(conexao, [item])
+    monkeypatch.setitem(faq.ITENS, item, pergunta + " (nova redação)")
+    assert faq.respostas_publicas(conexao, [item]) == {}
+    assert faq.garantir_rascunho(conexao, item, faq.ITENS[item], _responder(fonte)) == "gerado"

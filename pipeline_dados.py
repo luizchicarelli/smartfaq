@@ -137,6 +137,10 @@ def _extrair_termo_idade(pergunta: str):
   #Detecta uma referência de idade na pergunta (ex: "2 meses", "60 anos") pra permitir busca por palavra-chave exata, além da busca semântica
   #Devolve (numero, unidade) ou None
 
+  #"Ao nascer" também é idade: senão a pergunta caía na lista do grupo, onde a BCG aparece como
+  #"criança de 0 a 4 anos" e a "dose única ao nascer" não chegava ao LLM
+  if re.search(r'\bao nascer\b|\brec[eé]m[- ]nascid', pergunta.lower()):
+    return "0", "nascer"
   m = re.search(r'(\d+)\s*(mes|meses|mês|anos?)', pergunta.lower())
   if not m:
     return None
@@ -148,8 +152,11 @@ def trechos_da_idade(numero: str, unidade: str, chunks: list) -> list:
   #Pergunta por idade: a IN é organizada por vacina, então a resposta está espalhada em várias seções.
   #Pega TODA vacina com "aos 2 meses" / "aos 2 meses, 4 meses e 6 meses" na agenda. Cortar em k daria uma
   #lista de vacinas incompleta, que é pior que não responder. Devolve [(fonte, trecho)]
+  #Também "aos 6, 7 e 9 meses" (é assim que a IN escreve a covid): números em lista antes da unidade,
+  #e a idade procurada pode ser o primeiro, o do meio ou o último
   padrao = re.compile(
-    rf'\baos?\s+(?:\d+\s*(?:m[eê]s(?:es)?|anos?)\s*(?:,|e)\s*)*{re.escape(numero)}\s*{re.escape(unidade)}\b',
+    r'\bao nascer\b|logo ap[oó]s o nascimento' if unidade == "nascer" else
+    rf'\baos?\s+(?:\d+\s*(?:m[eê]s(?:es)?|anos?)?\s*(?:,|e)\s*)*{re.escape(numero)}(?:\s*(?:,|e)\s*\d+)*\s*{re.escape(unidade)}\b',
     re.IGNORECASE,
   )
   trechos = []
@@ -235,6 +242,7 @@ VACINA_NO_TITULO = [
   (r'\bhepatite\b', 'hepatite'), (r'\bpolio\w*', 'poliomielite'), (r'\brotavirus\b', 'rotav.rus'),
   (r'\bpneumo\w*', 'pneumoc.cica'), (r'\bmeningo\w*', 'meningoc.cica'), (r'\bvaricela\b', 'varicela'),
   (r'\bbcg\b', 'bcg'), (r'\bpenta\w*', 'penta'), (r'\bdtpa\b', 'dtpa'), (r'\b(?:vsr|sincicial)\b', 'sincicial'),
+  (r'\b(?:dupla adulto|dt)\b', 'dupla adulto'),
 ]
 VACINAS_ESPECIFICAS = "|".join(padrao for padrao, _ in VACINA_NO_TITULO)
 

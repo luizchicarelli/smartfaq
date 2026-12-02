@@ -226,9 +226,12 @@ def conteudo_editorial(item: str, publicas, chave: str):
     st.markdown(corpo)
     linha_fontes(publica["fontes"])
     vigencia = _vigencia(publica["fontes"])
-    revisao = f"Revisada pela equipe em {_data(publica['revisado_em'])}"
+    revisao = f"Publicada pela equipe do projeto em {_data(publica['revisado_em'])}"
     if publica["revisao_profissional_em"]:
-        revisao += f" e por profissional de saúde em {_data(publica['revisao_profissional_em'])}"
+        revisao += f" e revisada por profissional de saúde em {_data(publica['revisao_profissional_em'])}"
+    elif item in faq.EXIGE_REVISAO_PROFISSIONAL:
+        # Vacinação publicada sem profissional (aprovação em lote do protótipo): quem lê precisa saber
+        revisao += ", ainda sem revisão de um profissional de saúde. Confirme na UBS"
     st.caption(" ".join(p for p in (vigencia, revisao + ".") if p))
 
 
@@ -355,7 +358,7 @@ def mostrar_resultado(consulta: dict):
             st.markdown(consulta["corpo"])
             linha_fontes(consulta["fontes"])
             if consulta.get("item"):
-                st.caption("Resposta pronta, revisada pela equipe.")
+                st.caption("Resposta pronta, publicada pela equipe do projeto.")
         else:
             _estado(status, consulta, item=consulta.get("item"), chave="res")
         unidades = {u["codigo_cnes"]: u for u in carregar_unidades() or []}

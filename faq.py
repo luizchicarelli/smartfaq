@@ -42,7 +42,8 @@ ITENS = {
     "adulto-reforcos": "De quanto em quanto tempo o adulto deve tomar o reforço da vacina dupla adulto (dT)?",
     "idoso-temporada": "Com que frequência a pessoa idosa deve tomar a vacina contra a gripe (influenza)?",
     "idoso-semestre": "Com que frequência a pessoa idosa deve tomar a vacina contra a covid-19?",
-    "gestante-inicio": "Quais vacinas a gestante pode tomar desde o início da gestação?",
+    # Do jeito que a IN escreve ("avaliar a situação vacinal logo no início do pré-natal", na hepatite B)
+    "gestante-inicio": "Gestante sem esquema completo de hepatite B: o que fazer no início do pré-natal?",
     "gestante-20-semanas": "A partir de quantas semanas de gestação a gestante deve tomar a vacina dTpa?",
     "gestante-28-semanas": ("A partir de quantas semanas de gestação a gestante deve tomar a vacina "
                             "contra o vírus sincicial respiratório (VSR)?"),
@@ -174,7 +175,7 @@ def respostas_publicas(conexao, itens=None) -> dict:
     ).fetchall()
     publicas = {}
     for item, pergunta, resposta, status, reform, versoes, revisado_em, exige, prof_em in linhas:
-        if not vigente(versoes or {}, atuais) or (exige and prof_em is None):
+        if not vigente(versoes or {}, atuais) or (exige and prof_em is None) or ITENS.get(item, pergunta) != pergunta:
             continue
         publicas[item] = {
             "pergunta": pergunta, "resposta": resposta, "status": status, "pergunta_reformulada": reform,
@@ -199,7 +200,7 @@ def _rascunho(conexao, item: str, travar: bool = False):
 
 def _publicada(conexao, item: str):
     cursor = conexao.execute(
-        "select item, resposta, fontes_versao, versao, revisado_por, revisado_em, "
+        "select item, pergunta, resposta, fontes_versao, versao, revisado_por, revisado_em, "
         "exige_revisao_profissional, revisao_profissional_em from respostas_faq where item = %s",
         (item,),
     )
@@ -207,13 +208,14 @@ def _publicada(conexao, item: str):
     return dict(zip([c.name for c in cursor.description], linha)) if linha else None
 
 
-def garantir_rascunho(conexao, item: str, pergunta: str, responder) -> str:
+def garantir_rascunho(conexao, item: str, pergunta: str, responder, refazer: bool = False) -> str:
     """
     Gera o rascunho do item se ele não tem resposta publicada vigente nem rascunho em dia.
     Uma geração por item de cada vez, mesmo entre processos (lock do Postgres preso à
     transação). Se o processo cair no meio, a transação é desfeita: nada parcial fica
     gravado e a próxima execução retoma. Nunca mexe na resposta publicada.
-    `responder(pergunta)` devolve um ResultadoRAG.
+    `responder(pergunta)` devolve um ResultadoRAG. `refazer` gera de novo mesmo com resposta
+    publicada ou rascunho em dia (ex.: depois de corrigir a busca); a publicada só muda na aprovação.
     """
     with conexao.transaction():
         livre = conexao.execute(
@@ -223,10 +225,11 @@ def garantir_rascunho(conexao, item: str, pergunta: str, responder) -> str:
             return "em_geracao"
         atuais = _versoes_das_fontes(conexao)
         publicada = _publicada(conexao, item)
-        if publicada and publicada["revisado_por"] and vigente(publicada["fontes_versao"] or {}, atuais):
+        if (not refazer and publicada and publicada["revisado_por"] and publicada["pergunta"] == pergunta
+                and vigente(publicada["fontes_versao"] or {}, atuais)):
             return "publicada"
         rascunho = _rascunho(conexao, item)
-        if rascunho and rascunho["pergunta"] == pergunta and vigente(rascunho["fontes_versao"], atuais):
+        if not refazer and rascunho and rascunho["pergunta"] == pergunta and vigente(rascunho["fontes_versao"], atuais):
             return "pendente"
         resultado = responder(pergunta)
         if resultado.status not in STATUS_GUARDAVEIS:
@@ -244,11 +247,11 @@ def garantir_rascunho(conexao, item: str, pergunta: str, responder) -> str:
         return "gerado"
 
 
-def gerar_faltantes(conexao, responder, itens=None) -> str:
+def gerar_faltantes(conexao, responder, itens=None, refazer: bool = False) -> str:
     """Rascunho para cada item sem resposta vigente. Erro ou falta de cota: tenta de novo na próxima."""
     contagem = {}
     for item, pergunta in (itens or ITENS).items():
-        estado = garantir_rascunho(conexao, item, pergunta, responder)
+        estado = garantir_rascunho(conexao, item, pergunta, responder, refazer)
         contagem[estado] = contagem.get(estado, 0) + 1
     return ", ".join(f"{n} {e}" for e, n in sorted(contagem.items()))
 
@@ -336,6 +339,43 @@ def registrar_revisao_profissional(conexao, item, versao, profissional, nota=Non
         return "publicada"
 
 
+def aprovar_em_lote(conexao, revisor, motivo, dispensar_profissional=False, itens=None) -> dict:
+    """
+    Publica de uma vez os rascunhos em dia, SEM leitura item a item. Fica no histórico como
+    aprovação em lote, com o motivo. Com dispensar_profissional, os itens de vacinação vão ao
+    público sem revisão profissional (registrado na nota) e a tela avisa isso a quem lê.
+    Rascunho com fonte desatualizada não é publicado: o job gera outro.
+    """
+    if not (revisor or "").strip() or not (motivo or "").strip():
+        return {"sem_revisor_ou_motivo": 1}
+    contagem = {}
+    for item in (itens or ITENS):
+        with conexao.transaction():
+            rascunho = _rascunho(conexao, item, travar=True)
+            if not rascunho:
+                estado = "sem_rascunho"
+            elif not vigente(rascunho["fontes_versao"], _versoes_das_fontes(conexao)):
+                estado = "fontes_mudaram"
+            else:
+                versao = versao_do_rascunho(rascunho)
+                vacinacao = item in EXIGE_REVISAO_PROFISSIONAL
+                nota = f"Aprovação em lote, sem leitura item a item. Motivo: {motivo.strip()}"
+                if vacinacao and dispensar_profissional:
+                    nota += " Revisão profissional dispensada."
+                _historico(conexao, item, versao, "aprovada", rascunho, revisor.strip(), nota=nota)
+                if vacinacao and not dispensar_profissional:
+                    conexao.execute(
+                        "update rascunhos_faq set aprovado_versao = %s, aprovado_por = %s, aprovado_em = now(), "
+                        "exige_revisao_profissional = true where item = %s", (versao, revisor.strip(), item))
+                    estado = "aguardando_profissional"
+                else:
+                    _publicar(conexao, rascunho, versao, revisor.strip(),
+                              conexao.execute("select now()").fetchone()[0], False)
+                    estado = "publicada"
+        contagem[estado] = contagem.get(estado, 0) + 1
+    return contagem
+
+
 def devolver(conexao, item, revisor, motivo) -> str:
     """Recusa o rascunho (fica no histórico) e o apaga; o job gera outro na próxima execução."""
     if not (revisor or "").strip() or not (motivo or "").strip():
@@ -355,7 +395,8 @@ def estado_dos_itens(conexao) -> list:
     estados = []
     for item, pergunta in ITENS.items():
         publicada, rascunho = _publicada(conexao, item), _rascunho(conexao, item)
-        if publicada and publicada["revisado_por"] and vigente(publicada["fontes_versao"] or {}, atuais):
+        if (publicada and publicada["revisado_por"] and publicada["pergunta"] == pergunta
+                and vigente(publicada["fontes_versao"] or {}, atuais)):
             if publicada["exige_revisao_profissional"] and not publicada["revisao_profissional_em"]:
                 estado = "publicada sem revisão profissional"  # não deve acontecer
             else:
