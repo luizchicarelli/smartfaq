@@ -100,8 +100,15 @@ def test_crianca_traz_as_vacinas_do_calendario(buscar):
 
 def test_ubs_traz_horario_da_secretaria(buscar):
     resultados = buscar("Qual o horário da UBS Alto Cafezal?")
-    assert {x["fonte"] for x in resultados} == {FONTE_UNIDADES, "prefeitura_horarios_352900"}
+    # Desde a V2 vem também o WhatsApp da lista da Prefeitura, quando a unidade tem
+    assert {x["fonte"] for x in resultados} == {FONTE_UNIDADES, "prefeitura_horarios_352900", "prefeitura_whatsapp_352900"}
     assert any("07h" in x["trecho"] for x in resultados)
+
+
+def test_ubs_com_horario_divergente_pede_confirmacao(buscar):
+    resultados = buscar("Que horas fecha a UBS Nova Marília?")
+    divergencia = [x for x in resultados if x["fonte"] == "prefeitura_portal_unidades_352900"]
+    assert divergencia and "confirmar com a unidade" in divergencia[0]["trecho"]
 
 
 def test_documento_para_vacinar_vem_do_ministerio(buscar):
