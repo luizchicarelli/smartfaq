@@ -12,7 +12,9 @@ pypdf>=5.0
 fastembed>=0.9
 
 # LLM (Gemini)
-google-genai>=2.20
+# Versão fixa: o Streamlit Cloud instalava a 3.x, que fala com a API v1 e não acha o apelido
+# "gemini-flash-lite-latest" (404); era o único modelo com cota e a consulta livre caía no ar.
+google-genai==2.34.0
 
 # Testes
 pytest>=8.0

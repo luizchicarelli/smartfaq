@@ -515,7 +515,8 @@ def criar_chamar_llm_mock() -> Callable[[str], str]:
 
 
 MODELO_GEMINI_PADRAO = "gemini-3.8-flash"
-MODELOS_GEMINI_RESERVA = ["gemini-3.5-flash", "gemini-flash-lite-latest"]
+# Nome explícito: o apelido "gemini-flash-lite-latest" dá 404 no google-genai 3.x (API v1)
+MODELOS_GEMINI_RESERVA = ["gemini-3.5-flash", "gemini-3.5-flash-lite"]
 
 
 def criar_chamar_llm_gemini(

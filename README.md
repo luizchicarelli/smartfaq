@@ -443,13 +443,15 @@ regras mandam:
 | google-genai | 2.34.0 |
 | pytest | 9.2.0 |
 
-O `requirements.txt` fixa só o Streamlit; nos outros pacotes define a versão mínima, então
-uma instalação nova pode trazer versões mais recentes.
+O `requirements.txt` fixa o Streamlit e o google-genai; nos outros pacotes define a versão
+mínima, então uma instalação nova pode trazer versões mais recentes. O google-genai ficou
+fixo em 02/12/2026: o Streamlit Cloud instalava a 3.x, que usa a API v1, e nela o apelido
+`gemini-flash-lite-latest` (antigo modelo reserva) dava 404 e derrubava a consulta livre.
 
 ## Decisões técnicas
 
 - **Gemini com modelos reserva:** `GEMINI_MODEL` (padrão `gemini-3.8-flash`) e
-  `GEMINI_MODELS_RESERVA` (padrão `gemini-3.5-flash,gemini-flash-lite-latest`). Em
+  `GEMINI_MODELS_RESERVA` (padrão `gemini-3.5-flash,gemini-3.5-flash-lite`). Em
   sobrecarga (503/504), cota (429) ou falha de rede, passa na hora para o próximo. O
   adaptador em `rag.py` é plugável: trocar de provedor é escrever outra função
   `chamar_llm(prompt) -> str` (há um exemplo em `criar_chamar_llm_openai`).
