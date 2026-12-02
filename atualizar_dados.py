@@ -23,6 +23,7 @@ import time
 import urllib.request
 
 import banco_dados
+import faq
 import pipeline_dados
 
 # Para adicionar uma cidade: incluir o código IBGE de 6 dígitos aqui.
@@ -399,6 +400,11 @@ def main() -> int:
                     continue
                 falhas += 1
                 print(f"[ingestao] {nome}: ERRO {detalhe}")
+    try:
+        # Depois das fontes: resposta pronta do FAQ que venceu é gerada de novo
+        print(f"[faq] {faq.main()}")
+    except Exception as erro:  # o app gera no clique se faltar; não derruba o job
+        print(f"::warning::[faq] {type(erro).__name__}: {erro}")
     return 1 if falhas else 0
 
 

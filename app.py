@@ -459,16 +459,36 @@ SUGESTOES = [
     ("Unidades e horários", "Telefone da USF Toffoli"),
 ]
 
-FAQ = [
-    ("Vacinas", "Quais vacinas um idoso deve tomar?"),
-    ("Vacinas", "Para quem é indicada a vacina da dengue?"),
-    ("Vacinas", "Quem pode tomar a vacina do HPV?"),
-    ("Vacinas", "Preciso levar algum documento para tomar vacina?"),
-    ("Vacinas", "Onde posso me vacinar?"),
-    ("Unidades e horários", "Onde fica o posto Jóquei Clube?"),
-    ("Unidades e horários", "Qual o horário de atendimento das UBS de Marília?"),
-    ("Unidades e horários", "A UBS funciona aos domingos?"),
-]
+from faq import FAQ  # a lista fica em faq.py, junto com as respostas prontas
+
+
+@st.cache_data(ttl=600)
+def respostas_faq() -> dict:
+    """Respostas prontas do banco: abrir o drop-down não gasta chamada ao Gemini."""
+    import banco_dados
+    import faq
+
+    try:
+        with banco_dados.conectar() as conexao:
+            return faq.respostas_validas(conexao)
+    except Exception:
+        return {}
+
+
+def gerar_resposta_faq(pergunta: str, nucleo_rag):
+    """Só quando falta a pronta (fonte mudou e o job ainda não gerou): 1 chamada, e fica guardada para todos."""
+    import banco_dados
+    import faq
+
+    buscar_fn, responder_assistente_fn, chamar_llm = nucleo_rag
+    resultado = responder_assistente_fn(pergunta, buscar_fn, chamar_llm, reformular=chamar_llm)
+    try:
+        with banco_dados.conectar() as conexao:
+            if faq.gravar(conexao, pergunta, resultado):
+                respostas_faq.clear()
+    except Exception:
+        pass  # sem banco, mostra a resposta mesmo assim
+    return resultado.resposta, resultado.dentro_escopo, resultado.pergunta_reformulada
 
 AVISO_PRIVACIDADE = "🔒 Não digite nome, CPF ou dados de saúde. As perguntas não são armazenadas."
 
@@ -589,18 +609,22 @@ elif enviar:
 # ============================================================
 
 st.markdown("### Perguntas frequentes")
+prontas = respostas_faq() if nucleo_rag is not None else {}
 for i, pergunta_faq in enumerate(_do_assunto(FAQ, assunto)):
     with st.expander(pergunta_faq):
-        # Resposta só no clique: cada pergunta gasta no máximo 1 chamada ao Gemini por processo
-        pronta = _respostas_recentes().get(_chave_cache(pergunta_faq))
+        pronta = prontas.get(pergunta_faq)
         if pronta is None:
             botao = st.empty()
             if botao.button("Ver resposta", key=f"faq_{i}"):
                 botao.empty()
                 with st.spinner("Buscando nos documentos oficiais..."):
-                    pronta = responder(pergunta_faq, carregar_banco(), nucleo_rag)
+                    if nucleo_rag is not None:
+                        pronta = gerar_resposta_faq(pergunta_faq, nucleo_rag)
+                    else:
+                        r = responder(pergunta_faq, carregar_banco(), None)
+                        pronta = (r[0], r[2], r[4])
         if pronta is not None:
-            mostrar_resposta(pronta[0], pronta[2], pronta[4])
+            mostrar_resposta(*pronta)
 
 if assunto in (None, "Todos", "Unidades e horários"):
     with st.expander("📋 Ver todas as unidades de saúde"):

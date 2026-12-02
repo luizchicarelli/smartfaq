@@ -171,6 +171,7 @@ pipeline_dados.py       extração, chunking, embeddings e busca
 rag.py                  prompt, guardrails e geração de resposta
 banco_dados.py          conexão com o Supabase
 atualizar_dados.py      job de ingestão (hash, reindexação, log)
+faq.py                  perguntas frequentes e respostas prontas (python faq.py gera as que faltam)
 requirements.txt        dependências
 PENDENCIAS.md           o que falta verificar e limitações conhecidas
 .streamlit/config.toml  tema (cor verde); o secrets.toml fica fora do git
@@ -182,6 +183,7 @@ testes/
   test_casos_demo.py        casos da demonstração contra o banco real
   test_linguagem_natural.py perguntas informais: o contexto certo chega ao LLM?
   test_atualizar_dados.py   job de ingestão (transação desfeita no fim)
+  test_faq.py               respostas prontas do FAQ (transação desfeita no fim)
   fixtures/                 PDF usado no teste de extração
   avaliar.py                script manual: avaliação com as 60 perguntas e as informais
   medir_desempenho.py       script manual: tempo de cada etapa
@@ -238,6 +240,7 @@ python sql/aplicar.py sql/001_esquema.sql
 python sql/aplicar.py sql/002_unidades_e_municipio.sql
 python sql/aplicar.py sql/003_perguntas_avaliacao.sql
 python sql/aplicar.py sql/004_horario_das_unidades.sql
+python sql/aplicar.py sql/005_respostas_faq.sql
 python atualizar_dados.py
 ```
 
@@ -271,7 +274,7 @@ branco: recarregue com F5. A causa não foi confirmada.
 python -m pytest testes/ -v
 ```
 
-São 102 testes. `test_rag.py` e `test_pipeline_dados.py` não usam rede. Os outros
+São 104 testes. `test_rag.py` e `test_pipeline_dados.py` não usam rede. Os outros
 usam o Supabase (são pulados sem `DATABASE_URL`) e não deixam nada gravado.
 
 ## Avaliação
@@ -292,9 +295,12 @@ não traz mais varicela (contraindicada na gravidez), o que acontecia com "to gr
 
 - **Abertura:** o que é o SmartFAQ e de onde vêm os dados, em 3 cartões.
 - **Perguntas sugeridas** e **filtro por assunto** (Vacinas, Unidades e horários).
-- **Perguntas frequentes** em drop-down abaixo do campo. A resposta vem do RAG no
-  clique e fica no cache em memória. As listas `SUGESTOES` e `FAQ` ficam em `app.py`
-  e são escolhidas pelo grupo: nada do que as pessoas digitam é guardado (LGPD).
+- **Perguntas frequentes** em drop-down abaixo do campo, com a **resposta pronta**
+  na tabela `respostas_faq`: abrir o drop-down não chama o Gemini. O job gera as
+  respostas que faltam ou venceram (uma resposta vence quando alguma fonte muda);
+  se ainda faltar, o app gera no primeiro clique e guarda para todos. A lista `FAQ`
+  fica em `faq.py` e `SUGESTOES` em `app.py`; as duas são escolhidas pelo grupo:
+  nada do que as pessoas digitam é guardado (LGPD).
 - **"Reformulei sua pergunta: ..."** aparece quando o Gemini precisou reescrever a
   pergunta, para conferir se ela foi entendida direito.
 - **Aviso de privacidade** abaixo do campo e **crédito da Secretaria** na coluna de
