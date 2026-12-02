@@ -1,8 +1,19 @@
 # Pendências do SmartFAQ
 
-Última atualização: 24/11/2026. Marque `[x]` quando resolver.
+Última atualização: 02/12/2026. Marque `[x]` quando resolver.
 
 ## Para o grupo verificar
+
+- [ ] **Revisar e aprovar o conteúdo do FAQ e do calendário (V2).**
+  Os 29 conteúdos (12 perguntas e 19 marcos, 2 compartilhados) estão como rascunhos
+  pendentes desde 02/12/2026. Enquanto ninguém aprovar, a nova interface mostra
+  "Resposta em atualização" em todos. **O que fazer:** `python revisar.py listar`,
+  depois `mostrar` e `aprovar` cada item com o nome de quem revisou (ver README).
+  Os de vacinação também precisam de `revisao-profissional` antes de aparecer.
+
+- [ ] **Publicar a V2 decide quando o FAQ público passa a mostrar só conteúdo aprovado.**
+  O app no ar (`main`) ainda gera as respostas do FAQ na hora pelo Gemini, sem
+  revisão. Isso só muda quando o branch `frontend-v2` for publicado.
 
 - [ ] **Agendamento em Marília: não há fonte oficial publicada.**
   Não encontramos na Secretaria Municipal da Saúde como agendar consulta, nem
@@ -15,13 +26,23 @@
   Os horários das unidades vêm de duas páginas de `saude.marilia.sp.gov.br`, porque
   o CNES só informa o turno. O `robots.txt` não restringia a coleta em 03/11/2026,
   fazemos uma coleta por execução do job e citamos a fonte nas respostas.
+  Desde a V2 também lemos o portal da Prefeitura (só para avisar quando o horário
+  diverge) e a lista de WhatsApp das unidades.
   **O que fazer:** confirmar com o professor se esse uso é aceito. Se não for,
-  basta tirar `PAGINAS_HORARIOS` de `atualizar_dados.py`: os horários deixam de ser
-  coletados e as respostas ficam só com o turno do CNES.
+  basta tirar `PAGINAS_HORARIOS`, `PAGINAS_PORTAL` ou `PAGINAS_WHATSAPP` de
+  `atualizar_dados.py`: o dado deixa de ser coletado e a ficha mostra que falta.
 
 - [ ] **Validar as listas de vacinas com um profissional de saúde.**
   Conferimos as listas por grupo com os calendários oficiais de 2026, mas uma
-  conferência automática não substitui a revisão de quem é da área.
+  conferência automática não substitui a revisão de quem é da área. Na V2 isso virou
+  regra: item de vacinação só aparece com `revisar.py revisao-profissional`.
+
+- [ ] **Conferir posições do mapa e horários divergentes.**
+  As posições vêm do CNES e são aproximadas; a USF Aeroporto está cadastrada fora
+  do município e aparece em "Localização a conferir". A UBS Nova Marília tem 17h no
+  site da Secretaria e 22h no portal: a ficha mostra "horário a confirmar". **O que
+  fazer:** confirmar com a Secretaria e, se possível, pedir a correção na fonte.
+  Nenhuma fonte publica o horário das salas de vacinação.
 
 - [ ] **Cota do Gemini antes da apresentação.**
   Em 04/11/2026, o plano gratuito liberava só 20 perguntas por dia em cada modelo. O app
